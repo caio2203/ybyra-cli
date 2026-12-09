@@ -18,6 +18,8 @@ export const ResumoAgenteSchema = z.object({
     .default({ executados: false, passaram: false, comando: '', saida_resumida: '' }),
   mensagem_commit: z.string().default(''),
   pergunta: z.string().optional(),
+  /** Convenções/fatos do projeto úteis para as próximas tarefas (vão para a memória compartilhada). */
+  aprendizados: z.array(z.string()).optional(),
   /** Integração: tarefas devolvidas ao agente original, com instruções. */
   devolver: z.array(z.object({ taskId: z.number().int(), instrucoes: z.string() })).optional(),
   /** Integração: cada tarefa ainda cumpre seu critério de conclusão? */

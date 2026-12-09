@@ -57,6 +57,14 @@ export const ConfigSchema = z.object({
     })
     .prefault({}),
   /** Integração com sessões do Claude Code (plugin). */
+  memoria: z
+    .object({
+      /** Memória persistente por repositório, compartilhada entre agentes e orquestrador. */
+      ativa: z.boolean().default(true),
+      itens_roteador: z.number().int().min(0).max(50).default(12),
+      itens_brief: z.number().int().min(0).max(50).default(10),
+    })
+    .prefault({}),
   claude_code: z.object({ delegar_por_padrao: z.boolean().default(true) }).prefault({}),
   execucao: z.object({ max_paralelo: z.number().int().positive().default(3) }).prefault({}),
   /** Preços em USD por milhão de tokens. */

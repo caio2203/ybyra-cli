@@ -15,6 +15,7 @@ import {
 } from '../../infra/git/integracao.js';
 import { exigirNomeRefValido, verificarTexto } from '../../infra/git/commitPolicy.js';
 import { mensagemCommitSegura } from '../tarefas.js';
+import { lembrarIntegracao } from '../memoria.js';
 import { shellDoSistema, type Shell } from '../../infra/shell.js';
 
 export interface AnaliseIntegracao {
@@ -199,6 +200,11 @@ export async function executarIntegracao(ctx: Contexto, id: number, o: OpcoesInt
     salvar();
     const resumo = montarResumo(ctx, ctx.repos.integracoes.obter(id)!, analise, conflitos, ajustes, verificacao, motivo);
     const i = mudarStatusIntegracao(ctx, id, 'falhou', { culpado, resumo, ...(verificacao ? { resultado_testes: JSON.stringify(verificacao) } : {}) }, motivo);
+    if (ctx.config.memoria.ativa) {
+      lembrarIntegracao(ctx, integ.repo_dir, id, [
+        `Integração #${id} de ${analise.ordem.map((t) => `#${t}`).join(', ')} falhou: ${motivo}${culpado ? ` (causa: ${culpado})` : ''}`,
+      ]);
+    }
     void ctx.notifier.notificar({ titulo: `ybyra: integração #${id} falhou`, corpo: motivo.slice(0, 200), urgente: true });
     return i;
   };
@@ -282,6 +288,13 @@ export async function executarIntegracao(ctx: Contexto, id: number, o: OpcoesInt
     salvar();
     const resumoFinal = montarResumo(ctx, integ, analise, conflitos, ajustes, v, undefined, criterios);
     mudarStatusIntegracao(ctx, id, 'aguardando_aprovacao', { resultado_testes: JSON.stringify(v), resumo: resumoFinal });
+    if (ctx.config.memoria.ativa) {
+      lembrarIntegracao(ctx, integ.repo_dir, id, [
+        ...conflitos.map((c) => `Integração #${id}: #${c.taskId} conflitou em ${c.arquivos.join(', ')} com tarefas anteriores; resolução: ${c.resolucao}`),
+        ...ajustes.map((x) => `Integração #${id} precisou de ajuste entre tarefas: ${x.mensagem.split('\n')[0]}${x.resumo ? ` — ${x.resumo}` : ''}`),
+        ...analise.achados.filter((a) => a.severidade === 'conflito').map((a) => `Conflito lógico ${a.tipo} entre #${a.tarefas.join(' e #')}: ${a.detalhe}`),
+      ]);
+    }
     void ctx.notifier.notificar({ titulo: `ybyra: integração #${id} aguarda aprovação`, corpo: `${analise.ordem.length} tarefa(s) · testes ok — yy aprovar ${id}` });
 
     const semMudancasManuais = !conflitos.length && !ajustes.length && !analise.achados.some((a) => a.severidade === 'conflito');

@@ -14,6 +14,8 @@ export interface ResumoAgente {
   pergunta?: string | undefined;
   /** Integração: tarefas devolvidas ao agente original. */
   devolver?: Array<{ taskId: number; instrucoes: string }> | undefined;
+  /** Convenções e fatos do projeto que valem para as próximas tarefas (vão para a memória). */
+  aprendizados?: string[] | undefined;
   /** Integração: critério de conclusão de cada tarefa. */
   criterios?: Array<{ taskId: number; cumpre: boolean; observacao: string }> | undefined;
 }
