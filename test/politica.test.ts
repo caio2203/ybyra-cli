@@ -55,4 +55,15 @@ describe('política de caminhos e ferramentas', () => {
     expect(avaliarFerramenta('Grep', { pattern: 'x' }, ctx).acao).toBe('permitir');
     expect(avaliarFerramenta('WebFetch', { url: 'https://x' }, ctx).acao).toBe('negar');
   });
+
+  it.each([
+    'bash -c "git push --force origin main"', "sh -c 'git commit -am x'", 'eval "git reset --hard HEAD~3"',
+    'pwsh -Command "git push"', 'bash -c "git branch -D main"', 'echo $(git checkout main)', 'bash -c "git -C /outro status"',
+  ])('nega git de escrita escondido em subshell: %s', (cmd) => {
+    expect(avaliarComando(cmd, ctx).acao).toBe('negar');
+  });
+
+  it.each(['bash -c "git status && git diff"', 'echo "commit feito"', 'digit push-ups', 'sh -c "git log --oneline"'])('não acusa git de leitura nem falso git: %s', (cmd) => {
+    expect(avaliarComando(cmd, ctx).acao).toBe('permitir');
+  });
 });

@@ -74,7 +74,8 @@ export function segmentos(cmd: string): string[] {
 
 /** Separa tokens respeitando aspas simples/duplas (suficiente para a análise de política). */
 function tokens(seg: string): string[] {
-  return [...seg.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? '');
+  // Aspas órfãs sobram quando o comando foi partido em && ou ; dentro de bash -c "...".
+  return [...seg.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? (m[3] ?? '').replace(/^["']+|["']+$/g, ''));
 }
 
 function avaliarGit(seg: string): Decisao | null {
@@ -108,6 +109,11 @@ export function avaliarComando(cmd: string, ctx: ContextoPolitica): Decisao {
   const regras = [...PERIGOSOS.ambos, ...PERIGOSOS.bash, ...PERIGOSOS.powershell];
   // Regras que atravessam pipes (ex.: curl | sh) valem para o comando inteiro.
   for (const r of PERIGOSOS.ambos) if (r.re.test(cmd)) d = pior(d, { acao: 'confirmar', motivo: r.motivo });
+  // Texto inteiro, aspas incluídas: pega git escondido em bash -c "...", eval '...', pwsh -Command "...".
+  for (const m of cmd.matchAll(/\bgit(\.exe)?\s[^"'`;&|\n)]*/gi)) {
+    const g = avaliarGit(m[0]);
+    if (g) d = pior(d, g);
+  }
   for (const seg of segmentos(cmd)) {
     const g = avaliarGit(seg);
     if (g) d = pior(d, g);
