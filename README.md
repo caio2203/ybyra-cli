@@ -16,7 +16,10 @@ yy integrar --prontas -w                  # integra as prontas: analisa, mescla,
 yy aprovar                                # só então a branch base avança (fast-forward)
 yy descartar <id> · yy integracoes        # descarta uma integração / lista
 yy                                        # modo interativo: pedidos + eventos ao vivo + confirmações
-yy custos · yy daemon status|stop
+yy custos [--por tarefa|integracao|papel|modelo] [--desde 7d]
+yy doctor                                 # verifica node, git, claude, chaves, endpoint local, daemon
+yy --nova "<pedido>"                      # cria mesmo que pareça repetir uma tarefa aberta
+yy daemon status|stop
 yy daemon autostart [--status|--remover]  # inicia o daemon no login (systemd --user / tarefa agendada)
 ```
 

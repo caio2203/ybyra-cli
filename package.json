@@ -1,6 +1,6 @@
 {
   "name": "ybyra-cli",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Roteador local de tarefas: um agente dedicado por tarefa, cada um em sua branch e worktree.",
   "type": "module",
   "license": "MIT",

@@ -155,3 +155,29 @@ Formato: contexto · decisão · alternativas · motivo.
   - Windows: tarefa agendada no logon (`schtasks /SC ONLOGON /RL LIMITED`).
   - Chaves de API não vão para a unidade: os executores por API leem `secrets.toml` (0600) ou o ambiente.
 - **Motivo:** o daemon já sobe sozinho sob demanda; o autostart só serve para quem quer as notificações e a fila ativas desde o login. Por isso não é ligado por padrão.
+
+## D-030: Rede de segurança contra tarefas duplicadas (fase 5)
+- **Decisão:** quando o roteador classifica um pedido como `nova_tarefa`, uma checagem determinística compara título e pedido com as tarefas abertas **do mesmo repositório**.
+  - A comparação usa termos normalizados: sem acentos, sem palavras vazias nem verbos genéricos de tarefa, com o plural simples removido. A medida é o coeficiente de sobreposição.
+  - Acima de `roteador.limiar_duplicata` (padrão 0.6; 0 desliga), o pedido vira pergunta, com a sugestão de complementar a tarefa existente.
+  - `yy --nova` (ou `/nova` no modo interativo) força a criação.
+- **Alternativas:** embeddings (exigiriam um modelo extra); só confiar no roteador.
+- **Motivo:** o roteador normalmente acerta (no teste real, ele tratou a repetição como complemento), mas criar tarefa duplicada custa um agente inteiro. A checagem é barata, reproduzível e testável.
+
+## D-031: Provedor local mais robusto
+- **Decisão:**
+  - `openai_compat.saida_estruturada` aceita `json_schema` (padrão, para Ollama ≥ 0.5, vLLM e LM Studio), `json_object` ou `nenhuma`. Se o servidor recusar `json_schema` (400/422), o provedor cai para `json_object` e lembra disso.
+  - Timeout configurável (`timeout_s`) e novas tentativas (`tentativas`) com espera exponencial em erro de rede, 408, 429 e 5xx.
+  - O custo de modelos locais sai da tabela `[precos]`, sem ficar fixo em 0. Isso serve para endpoints compatíveis pagos.
+
+## D-032: Relatório de custos e `yy doctor`
+- **Decisão:**
+  - `yy custos --por dia|modelo|tarefa|integracao|papel [--desde AAAA-MM-DD|Nd]`.
+  - `yy doctor` verifica:
+    - Node ≥ 22.13 e git ≥ 2.38 (exigido por `merge-tree --write-tree`);
+    - o Claude Code CLI, se algum papel usa `claude-cli`;
+    - `ANTHROPIC_API_KEY`, se usa `anthropic`/`sdk`;
+    - se o endpoint local responde e tem o modelo configurado;
+    - a permissão do `secrets.toml` e o estado do daemon.
+
+    Sai com código 1 se houver erro.

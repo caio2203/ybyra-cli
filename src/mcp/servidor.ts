@@ -30,7 +30,7 @@ export interface OpcoesMcp {
 
 /** Servidor MCP: a sessão do Claude Code delega tarefas ao daemon do ybyra. */
 export function criarServidorMcp(o: OpcoesMcp): McpServer {
-  const server = new McpServer({ name: 'ybyra', version: '0.4.0' }, { capabilities: { tools: {} } });
+  const server = new McpServer({ name: 'ybyra', version: '0.5.0' }, { capabilities: { tools: {} } });
   let cliente: ClienteRpc | undefined;
   const daemon = async (): Promise<ClienteRpc> => {
     if (!cliente) {
