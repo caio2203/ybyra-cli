@@ -48,7 +48,7 @@ gerador está em `assets/marca/fonte/gerar.py`.
 | Nome | Hex | Papel |
 |---|---|---|
 | Brasilina | `#A3173B` | o corante com alúmen. Campo do banner e do ícone, nós sobre fundo claro |
-| Brasilina funda | `#8E1233` | o símbolo tom sobre tom em cima do campo |
+| Brasilina funda | `#5E0B22` | o símbolo tom sobre tom em cima do campo |
 | Ferro | `#2C1922` | o corante com ferro. Faz o papel do preto: traço e texto |
 | Flor | `#EDB321` | a flor do pau-brasil. Só nos nós, sobre o carmim |
 | Linho | `#FBF8F6` | o pano cru. Texto e traço sobre o campo |

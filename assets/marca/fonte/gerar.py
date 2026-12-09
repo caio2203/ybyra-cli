@@ -12,7 +12,7 @@ BRASILINA = '#A3173B'  # corante do pau-brasil com alúmen: o carmim
 FERRO = '#2C1922'      # o mesmo corante com ferro: violeta-escuro, faz as vezes de preto
 FLOR = '#EDB321'       # flor do pau-brasil
 LINHO = '#FBF8F6'      # linho cru
-TOM = '#8E1233'        # brasilina um tom abaixo, para o símbolo sobre o campo
+TOM = '#5E0B22'        # brasilina um tom abaixo, para o símbolo sobre o campo
 CLARO = '#F0587A'      # brasilina clareada, para nós sobre fundo escuro
 
 def texto(arquivo, s, tamanho, x=0, y=0, track=0):
