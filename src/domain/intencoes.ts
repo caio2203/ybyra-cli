@@ -9,6 +9,7 @@ export const IntencaoSchema = z.discriminatedUnion('tipo', [
     brief: z.string().min(1),
     complexidade: z.enum(['baixa', 'media', 'alta']),
     repo_dir: z.string().min(1).optional(),
+    relacionadas: z.array(Id).optional(),
   }),
   z.object({ tipo: z.literal('continuar'), taskId: Id, complemento: z.string().min(1) }),
   z.object({ tipo: z.literal('status'), taskId: Id.optional() }),

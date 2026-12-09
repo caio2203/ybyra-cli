@@ -7,7 +7,8 @@ const VAZIAS = new Set(
    the an and or of to in on for with from by is are be this that it as at
    adiciona adicionar adicione cria criar crie faz fazer faça implementa implementar implemente
    ajusta ajustar ajuste muda mudar mude atualiza atualizar atualize coloca colocar coloque
-   add create make implement update change fix new novo nova quero preciso precisa favor`.split(/\s+/),
+   add create make implement update change fix new novo nova quero preciso precisa favor
+   teste testes test tests funcao function arquivo file`.split(/\s+/),
 );
 
 /** Normaliza: minúsculas, sem acentos, sem palavras vazias, plural simples removido. */

@@ -3,19 +3,32 @@ import { IntencaoSchema, type Intencao } from '../domain/intencoes.js';
 import type { Tarefa, Uso } from '../domain/tipos.js';
 import type { ModelProvider } from '../ports/provider.js';
 import { prompt } from '../prompts/index.js';
+import type { ItemContexto } from './memoria.js';
 
 export interface ResumoTarefaAberta {
   id: number;
   status: string;
   resumo: string;
+  /** Arquivos que a tarefa está alterando agora. */
+  arquivos?: string[];
 }
 
-export function resumirAbertas(tarefas: Tarefa[]): ResumoTarefaAberta[] {
-  return tarefas.map((t) => ({
-    id: t.id,
-    status: t.status,
-    resumo: `${t.titulo} — ${t.brief.replace(/\s+/g, ' ')}`.slice(0, 200),
-  }));
+/** Do brief renderizado, só o objetivo (o resto é igual para todas as tarefas). */
+function objetivo(brief: string): string {
+  const m = /## Objetivo\n([\s\S]*?)(\n## |$)/.exec(brief);
+  return (m?.[1] ?? brief).replace(/\s+/g, ' ').trim();
+}
+
+export function resumirAbertas(tarefas: Tarefa[], arquivos: Map<number, string[]> = new Map()): ResumoTarefaAberta[] {
+  return tarefas.map((t) => {
+    const a = arquivos.get(t.id);
+    return {
+      id: t.id,
+      status: t.status,
+      resumo: `${t.titulo} — ${objetivo(t.brief)}`.slice(0, 240),
+      ...(a?.length ? { arquivos: a.slice(0, 15) } : {}),
+    };
+  });
 }
 
 /** Extrai o primeiro objeto JSON de um texto (tolera cercas de código e texto ao redor). */
@@ -42,6 +55,7 @@ export const SCHEMA_JSON_ROTEADOR: Record<string, unknown> = {
     repo_dir: { type: 'string' },
     taskId: { type: 'integer' },
     taskIds: { type: 'array', items: { type: 'integer' } },
+    relacionadas: { type: 'array', items: { type: 'integer' } },
     complemento: { type: 'string' },
     resposta: { type: 'string' },
     pergunta: { type: 'string' },
@@ -62,8 +76,8 @@ function normalizar(v: unknown): unknown {
   return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== ''));
 }
 
-export async function rotear(mensagem: string, abertas: ResumoTarefaAberta[], o: OpcoesRoteador): Promise<Intencao> {
-  const entrada = JSON.stringify({ tarefas_abertas: abertas, mensagem }, null, 2);
+export async function rotear(mensagem: string, abertas: ResumoTarefaAberta[], o: OpcoesRoteador, memoria: ItemContexto[] = []): Promise<Intencao> {
+  const entrada = JSON.stringify({ tarefas_abertas: abertas, ...(memoria.length ? { memoria_projeto: memoria } : {}), mensagem }, null, 2);
   let tentativa = entrada;
   let ultimoErro = '';
   for (let i = 0; i < 2; i++) {

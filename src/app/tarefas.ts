@@ -14,6 +14,7 @@ import {
 } from '../infra/git/repo.js';
 import { git } from '../infra/git/git.js';
 import { procurarDuplicata, type Duplicata } from './duplicatas.js';
+import { recuperar, arquivosEmUso, secaoMemoriaBrief, lembrarTarefa } from './memoria.js';
 import { samePath } from '../infra/platform/paths.js';
 
 export type ResultadoMensagem =
@@ -51,11 +52,15 @@ export interface OpcoesMensagem {
 
 export async function processarMensagem(ctx: Contexto, mensagem: string, cwd: string, o: OpcoesMensagem = {}): Promise<ResultadoMensagem> {
   const abertas = ctx.repos.tarefas.abertas();
-  const intencao = await rotear(mensagem, resumirAbertas(abertas), {
+  // Contexto do orquestrador: memória do repositório + o que cada tarefa aberta está alterando.
+  const repo = await raizRepo(cwd).catch(() => null);
+  const memoria = repo && ctx.config.memoria.ativa ? recuperar(ctx, repo, mensagem, ctx.config.memoria.itens_roteador) : [];
+  const emUso = await arquivosEmUso(abertas);
+  const intencao = await rotear(mensagem, resumirAbertas(abertas, emUso), {
     provider: ctx.provider(),
     modelo: ctx.config.roteador.modelo,
     onUso: (u) => registrarUso(ctx, 'roteador', u),
-  });
+  }, memoria);
   ctx.log.info({ intencao: intencao.tipo }, 'mensagem roteada');
   if (intencao.tipo === 'nova_tarefa' && !o.forcarNova) {
     const dup = await duplicataNoRepo(ctx, intencao, mensagem, cwd, abertas);
@@ -77,7 +82,9 @@ export async function processarMensagem(ctx: Contexto, mensagem: string, cwd: st
 /** Procura duplicata só entre as tarefas abertas do mesmo repositório do pedido. */
 async function duplicataNoRepo(ctx: Contexto, i: Extract<Intencao, { tipo: 'nova_tarefa' }>, mensagem: string, cwd: string, abertas: Tarefa[]): Promise<Duplicata | null> {
   const repo = await raizRepo(i.repo_dir ? path.resolve(cwd, i.repo_dir) : cwd).catch(() => null);
-  const doRepo = repo ? abertas.filter((t) => samePath(t.repo_dir, repo)) : abertas;
+  // Tarefas que o orquestrador citou em "relacionadas" já foram consideradas e julgadas distintas.
+  const citadas = new Set(i.relacionadas ?? []);
+  const doRepo = (repo ? abertas.filter((t) => samePath(t.repo_dir, repo)) : abertas).filter((t) => !citadas.has(t.id));
   return procurarDuplicata({ titulo: i.titulo, brief: i.brief, mensagem }, doRepo, ctx.config.roteador.limiar_duplicata);
 }
 
@@ -127,6 +134,7 @@ export async function criarTarefa(
     const brief = montarBrief({
       id: t.id, titulo: i.titulo, objetivo: i.brief, complexidade: i.complexidade, repo,
       worktree: wt.worktreeDir, branch, branchBase: wt.branchBase, stack,
+      memoria: await memoriaDoBrief(ctx, t.id, repo, `${i.titulo} ${i.brief}`, i.relacionadas ?? []),
     });
     const atual = ctx.repos.tarefas.atualizar(t.id, {
       brief, branch_base: wt.branchBase, branch_tarefa: branch, worktree_dir: wt.worktreeDir,
@@ -139,6 +147,22 @@ export async function criarTarefa(
     mudarStatus(ctx, t.id, 'falhou', 'falha ao preparar worktree');
     throw e;
   }
+}
+
+/** Memória relevante, tarefas relacionadas e arquivos em uso pelas tarefas paralelas do mesmo repositório. */
+async function memoriaDoBrief(ctx: Contexto, id: number, repo: string, consulta: string, relacionadas: number[]): Promise<string> {
+  if (!ctx.config.memoria.ativa) return '';
+  const itens = recuperar(ctx, repo, consulta, ctx.config.memoria.itens_brief);
+  for (const rid of relacionadas) {
+    const r = ctx.repos.tarefas.obter(rid);
+    if (!r || r.id === id || itens.some((x) => x.tarefa?.startsWith(`#${rid} `) && x.tipo === 'tarefa')) continue;
+    const texto = (r.resumo_agente ?? r.titulo).split('\n')[0]!;
+    itens.push({ id: 0, tipo: 'tarefa', texto: `#${r.id} ${r.titulo}: ${texto}`.slice(0, 400), tarefa: `#${r.id} ${r.status}` });
+  }
+  const paralelas = ctx.repos.tarefas.abertas().filter((t) => t.id !== id && samePath(t.repo_dir, repo));
+  const emUso = await arquivosEmUso(paralelas);
+  const outras = paralelas.flatMap((t) => (emUso.get(t.id) ? [{ id: t.id, titulo: t.titulo, arquivos: emUso.get(t.id)! }] : []));
+  return secaoMemoriaBrief(itens, outras);
 }
 
 /** Evita colidir com branch existente (ex.: banco recriado e ids reiniciados). */
@@ -283,6 +307,7 @@ async function finalizar(ctx: Contexto, t: Tarefa, r: ResumoAgente): Promise<Tar
     return mudarStatus(ctx, id, 'falhou', 'testes falharam');
   }
   ctx.repos.tarefas.atualizar(id, { resultado: semMudancas ? 'concluída sem alterações no código' : 'pronta para integração' });
+  if (ctx.config.memoria.ativa) lembrarTarefa(ctx, t, r);
   await ctx.notifier.notificar({ titulo: `ybyra #${id} pronta`, corpo: `${t.titulo} — aguardando merge (${t.branch_tarefa})` });
   return mudarStatus(ctx, id, 'aguardando_merge', 'agente concluiu');
 }

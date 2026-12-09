@@ -12,6 +12,8 @@ export interface DadosBrief {
   branch: string;
   branchBase: string;
   stack: StackDetectada;
+  /** Seção pronta de memória do projeto e tarefas em paralelo (pode ser vazia). */
+  memoria?: string | undefined;
 }
 
 const ou = (s: string, alt: string) => (s.trim() ? `\`${s}\`` : alt);
@@ -28,6 +30,7 @@ export function montarBrief(d: DadosBrief): string {
     branch_base: d.branchBase,
     stack: descreverStack(d.stack),
     complexidade: d.complexidade,
+    memoria: d.memoria ?? '',
     contexto_extra: d.stack.arquivoProjeto ? `- Configuração do projeto: ${d.stack.arquivoProjeto}` : '',
     restricoes_extra: semStack
       ? '- Nenhuma stack foi detectada: investigue o projeto e pergunte antes de rodar build ou instalação.'
