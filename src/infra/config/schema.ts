@@ -1,0 +1,54 @@
+import { z } from 'zod';
+
+const Complexidade = z.enum(['baixa', 'media', 'alta']);
+export type Complexidade = z.infer<typeof Complexidade>;
+
+export const ProvedorNome = z.enum(['claude-cli', 'anthropic', 'openai-compat', 'mock']);
+export const ExecutorNome = z.enum(['claude-cli', 'sdk', 'nativo', 'mock']);
+
+const Preco = z.object({ entrada: z.number().nonnegative(), saida: z.number().nonnegative() });
+
+export const ConfigSchema = z.object({
+  versao: z.literal(1).default(1),
+  roteador: z
+    .object({
+      provedor: ProvedorNome.default('claude-cli'),
+      modelo: z.string().default('claude-haiku-5-5'),
+    })
+    .prefault({}),
+  executor: z
+    .object({
+      padrao: ExecutorNome.default('claude-cli'),
+      /** Sobrepõe o executor por complexidade (opcional). */
+      por_complexidade: z.partialRecord(Complexidade, ExecutorNome).default({}),
+      max_turnos: z.number().int().positive().default(80),
+    })
+    .prefault({}),
+  modelos: z
+    .record(Complexidade, z.string())
+    .default({ baixa: 'claude-sonnet-5-5', media: 'claude-sonnet-5-5', alta: 'claude-opus-5-5' }),
+  openai_compat: z
+    .object({
+      base_url: z.string().default('http://127.0.0.1:11434/v1'),
+      modelo: z.string().default('qwen2.5-coder:14b'),
+      api_key_env: z.string().default(''),
+    })
+    .prefault({}),
+  git: z
+    .object({
+      prefixo_branch: z.string().regex(/^[a-z0-9][a-z0-9._-]*$/).default('rt'),
+      manter_branches: z.boolean().default(false),
+    })
+    .prefault({}),
+  merge: z.object({ auto: z.boolean().default(false) }).prefault({}),
+  execucao: z.object({ max_paralelo: z.number().int().positive().default(3) }).prefault({}),
+  /** Preços em USD por milhão de tokens. */
+  precos: z.record(z.string(), Preco).default({
+    'claude-haiku-5-5': { entrada: 0.1, saida: 0.5 },
+    'claude-sonnet-5-5': { entrada: 2, saida: 10 },
+    'claude-opus-5-5': { entrada: 4, saida: 20 },
+  }),
+});
+
+export type Config = z.infer<typeof ConfigSchema>;
+export { Complexidade as ComplexidadeSchema };

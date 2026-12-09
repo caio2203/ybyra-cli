@@ -1,0 +1,48 @@
+# Configuração do ybyra. Copiado para o diretório de configuração na primeira execução.
+versao = 1
+
+[roteador]
+# claude-cli | anthropic | openai-compat
+provedor = "claude-cli"
+modelo = "claude-haiku-5-5"
+
+[executor]
+# claude-cli (padrão) | sdk | nativo
+padrao = "claude-cli"
+max_turnos = 80
+# por_complexidade = { baixa = "nativo" }
+
+[modelos]
+baixa = "claude-sonnet-5-5"
+media = "claude-sonnet-5-5"
+alta = "claude-opus-5-5"
+
+[openai_compat]
+# Ollama, llama.cpp, LM Studio, vLLM...
+base_url = "http://127.0.0.1:11434/v1"
+modelo = "qwen2.5-coder:14b"
+# Nome da variável de ambiente com a chave (vazio = sem chave)
+api_key_env = ""
+
+[git]
+prefixo_branch = "rt"
+manter_branches = false
+
+[merge]
+auto = false
+
+[execucao]
+max_paralelo = 3
+
+# USD por milhão de tokens
+[precos.claude-haiku-5-5]
+entrada = 0.10
+saida = 0.50
+
+[precos.claude-sonnet-5-5]
+entrada = 2.0
+saida = 10.0
+
+[precos.claude-opus-5-5]
+entrada = 4.0
+saida = 20.0
