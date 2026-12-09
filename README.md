@@ -15,7 +15,9 @@ yy confirmar                              # confirmações pendentes de comandos
 yy integrar --prontas -w                  # integra as prontas: analisa, mescla, resolve, testa
 yy aprovar                                # só então a branch base avança (fast-forward)
 yy descartar <id> · yy integracoes        # descarta uma integração / lista
+yy                                        # modo interativo: pedidos + eventos ao vivo + confirmações
 yy custos · yy daemon status|stop
+yy daemon autostart [--status|--remover]  # inicia o daemon no login (systemd --user / tarefa agendada)
 ```
 
 Os agentes rodam num daemon local (`ybyra daemon`), que sobe sozinho na primeira chamada.

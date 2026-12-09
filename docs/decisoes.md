@@ -136,3 +136,22 @@ Formato: contexto · decisão · alternativas · motivo.
 
 ## D-026 — Uma integração aberta por repositório
 - **Decisão:** enquanto houver integração `em_andamento` ou `aguardando_aprovacao` no repositório, outra não começa. Na inicialização do daemon, uma integração `em_andamento` interrompida vira `falhou`, e as tarefas voltam a `aguardando_merge`.
+
+## D-027: Modo interativo com readline, sem Ink (fase 4)
+- **Decisão:** `yy` sem argumentos abre um prompt (`yy›`).
+  - Aceita pedidos em linguagem natural e comandos `/ls`, `/show`, `/logs`, `/diff`, `/cancelar`, `/integrar`, `/aprovar`, `/integracao`, `/custos` e `/detalhes`.
+  - Os eventos do daemon (status de tarefas e de integrações) aparecem acima do prompt.
+  - Confirmações de comandos perigosos viram a pergunta do próprio prompt (`[s/N]`, padrão negar). Se forem respondidas em outro lugar (outro terminal, sessão do Claude Code), saem da fila.
+- **Alternativas:** um painel com Ink/React.
+- **Motivo:** zero dependências novas. Funciona igual em terminais do Windows, por SSH e com stdin redirecionado (scripts e testes). O painel continua possível depois, como outro cliente do mesmo RPC.
+
+## D-028: Notificações no WSL
+- **Decisão:** no WSL (`WSL_DISTRO_NAME`/`WSL_INTEROP` ou "microsoft" em `/proc/version`), o toast do Windows é enviado via `powershell.exe`. Se ele não existir, cai para `notify-send`. O texto vai escapado como literal do PowerShell, sem XML.
+- **Motivo:** no WSL, o `notify-send` costuma não ter um servidor de notificações escutando.
+
+## D-029: Início automático opcional
+- **Decisão:** `yy daemon autostart [--status|--remover]`.
+  - Linux: unidade `systemd --user` (`~/.config/systemd/user/ybyra.service`, `Restart=on-failure`), que leva `PATH` e `YBYRA_HOME`.
+  - Windows: tarefa agendada no logon (`schtasks /SC ONLOGON /RL LIMITED`).
+  - Chaves de API não vão para a unidade: os executores por API leem `secrets.toml` (0600) ou o ambiente.
+- **Motivo:** o daemon já sobe sozinho sob demanda; o autostart só serve para quem quer as notificações e a fila ativas desde o login. Por isso não é ligado por padrão.
