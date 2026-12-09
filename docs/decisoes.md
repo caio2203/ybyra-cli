@@ -209,3 +209,7 @@ Formato: contexto · decisão · alternativas · motivo.
 - O git de escrita escondido em `bash -c`, `eval` e subshells é negado: a busca é feita no texto inteiro do comando.
 - Uma falha na preparação de uma integração não deixa mais o repositório bloqueado. Dois pedidos simultâneos de integração são serializados.
 - O socket de confirmações por tarefa (`ipc.ts`) **continua separado** do RPC do daemon. O hook herda o ambiente do agente, e o token do daemon permitiria ao agente aprovar a si mesmo.
+
+## D-037: Instalação pelo clone enquanto o npm não sai
+- **Decisão:** até o pacote ser publicado no npm, a instalação documentada é clonar o repositório, rodar `npm install && npm pack` e instalar o `.tgz` gerado com `npm install -g`. Isso substitui a instalação pelo GitHub de D-020, que falhava porque, em modo global, o npm não compila uma dependência git (`tsc` não encontrado). O lançador do plugin e o README indicam esse caminho.
+- **Pendente:** publicar no npm (`npm install -g ybyra-cli`). A conta foi criada, mas está suspensa temporariamente depois da ativação do 2FA.

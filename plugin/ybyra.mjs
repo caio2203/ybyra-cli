@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const INSTALAR = 'npm install -g github:caio2203/ybyra-cli';
+// shortcut: instalação pelo clone até o pacote sair no npm (D-037).
+const INSTALAR = 'git clone https://github.com/caio2203/ybyra-cli, depois npm install && npm pack e npm install -g com o .tgz gerado (passo a passo no README)';
 const args = process.argv.slice(2);
 const raizPlugin = process.env.CLAUDE_PLUGIN_ROOT ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

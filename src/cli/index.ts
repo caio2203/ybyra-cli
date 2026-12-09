@@ -35,7 +35,7 @@ programa
   .name('ybyra')
   .enablePositionalOptions()
   .description('Roteador local de tarefas: um agente dedicado por tarefa, cada um em sua branch e worktree.')
-  .version('0.6.0')
+  .version('0.6.1')
   .argument('[pedido...]', 'pedido em linguagem natural')
   .option('-e, --executor <nome>', 'força o executor desta tarefa (claude-cli | sdk | nativo)')
   .option('-C, --dir <dir>', 'diretório do repositório (padrão: diretório atual)')

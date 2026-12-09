@@ -55,8 +55,14 @@ pedidos de implementação ao ybyra: o próprio Claude interpreta o pedido, escr
 cria a tarefa, que roda em segundo plano enquanto você continua conversando.
 
 ```sh
-npm install -g github:caio2203/ybyra-cli   # 1. a ferramenta (Node.js ≥ 22.13)
+git clone https://github.com/caio2203/ybyra-cli   # 1. a ferramenta (Node.js ≥ 22.13 e git)
+cd ybyra-cli
+npm install && npm pack                          # compila e gera ybyra-cli-0.6.1.tgz
+npm install -g ./ybyra-cli-0.6.1.tgz
 ```
+Se o npm reclamar de permissão (`EACCES` em `/usr/local/lib/node_modules`), instale na sua
+pasta de usuário em vez de usar `sudo`: `npm config set prefix ~/.local` uma vez (com
+`~/.local/bin` no `PATH`) e repita o último comando.
 ```
 /plugin marketplace add caio2203/ybyra-cli # 2. no Claude Code
 /plugin install ybyra@ybyra

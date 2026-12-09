@@ -172,6 +172,6 @@ describe('lançador do plugin', () => {
   it('sem instalação, SessionStart avisa como instalar', () => {
     const out = execFileSync(process.execPath, [lancador, 'hook', 'session-start'], { env: env({}), encoding: 'utf8', input: '{}' });
     const j = JSON.parse(out) as { hookSpecificOutput: { additionalContext: string } };
-    expect(j.hookSpecificOutput.additionalContext).toContain('npm install -g github:caio2203/ybyra-cli');
+    expect(j.hookSpecificOutput.additionalContext).toContain('git clone https://github.com/caio2203/ybyra-cli');
   });
 });
