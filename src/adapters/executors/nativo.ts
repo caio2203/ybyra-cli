@@ -39,7 +39,7 @@ export class NativoExecutor implements AgentExecutor {
     for (let turno = 0; turno < e.maxTurnos; turno++) {
       if (e.signal.aborted) return { resumo: null, textoFinal: '', erro: 'cancelada', usos };
       const r = await chatCompletions(this.cfg, { model: modelo, messages: msgs, tools: FERRAMENTAS, tool_choice: 'auto' }, e.signal);
-      usos.push({ modelo, tokensEntrada: r.usage?.prompt_tokens ?? 0, tokensSaida: r.usage?.completion_tokens ?? 0, custoUsd: 0 });
+      usos.push({ modelo, tokensEntrada: r.usage?.prompt_tokens ?? 0, tokensSaida: r.usage?.completion_tokens ?? 0 });
       const msg = r.choices[0]?.message;
       if (!msg) return { resumo: null, textoFinal: '', erro: 'resposta vazia do modelo', usos };
       msgs.push(msg);
