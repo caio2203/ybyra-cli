@@ -96,75 +96,75 @@ export function corStatusIntegracao(s: string): string {
   return cor.amarelo(s);
 }
 
-/** Segue os eventos de uma tarefa até ela parar, respondendo confirmações neste terminal. */
-export async function acompanhar(c: ClienteRpc, id: number): Promise<void> {
-  const parada = (t: Tarefa) => !['ativa'].includes(t.status) && !(t.status === 'pendente' && t.na_fila);
+interface Seguimento {
+  assinatura: Record<string, unknown>;
+  /** Evento cujo `evento` (tipo + conteúdo) é mostrado como linha. */
+  evento: 'agente.evento' | 'integracao.evento';
+  status: 'tarefa.status' | 'integracao.status';
+  linhaStatus: (d: never) => string;
+  /** Consulta o estado atual; se terminou, mostra o resumo e devolve true. */
+  terminou: () => Promise<boolean>;
+  pendentes?: () => Promise<ConfirmacaoPendente[]>;
+}
+
+/** Assina os eventos, mostra em ordem, responde confirmações neste terminal e para quando `terminou`. */
+async function seguir(c: ClienteRpc, o: Seguimento): Promise<void> {
   await new Promise<void>((resolve) => {
     let fila = Promise.resolve();
+    const fim = () => {
+      off();
+      resolve();
+    };
     const off = c.aoEvento((nome, dados) => {
       fila = fila.then(async () => {
-        if (nome === 'agente.evento') {
+        if (nome === o.evento) {
           const d = dados as MapaEventos['agente.evento'];
           mostrarLinha({ em: new Date().toISOString(), tipo: d.evento.tipo, texto: d.evento.conteudo });
         } else if (nome === 'confirmacao.pedida') {
           await perguntarConfirmacao(c, dados as ConfirmacaoPendente);
-        } else if (nome === 'tarefa.status') {
-          const d = dados as MapaEventos['tarefa.status'];
-          mostrarLinha({ em: new Date().toISOString(), tipo: 'status', texto: `${d.de} → ${d.para}${d.motivo ? ` (${d.motivo})` : ''}` });
-          const { tarefa } = await c.chamar<{ tarefa: Tarefa }>('obter', { taskId: id });
-          if (parada(tarefa)) {
-            off();
-            resumoFinal(tarefa);
-            resolve();
-          }
+        } else if (nome === o.status) {
+          mostrarLinha({ em: new Date().toISOString(), tipo: 'status', texto: o.linhaStatus(dados as never) });
+          if (await o.terminou()) fim();
         }
       });
     });
     c.aoFechar(() => resolve());
     void (async () => {
-      await c.chamar('assinar', { taskId: id });
-      const { tarefa, confirmacoes } = await c.chamar<{ tarefa: Tarefa; confirmacoes: ConfirmacaoPendente[] }>('obter', { taskId: id });
-      for (const x of confirmacoes) await perguntarConfirmacao(c, x);
-      if (parada(tarefa)) {
-        off();
-        resumoFinal(tarefa);
-        resolve();
-      }
+      await c.chamar('assinar', o.assinatura);
+      for (const x of (await o.pendentes?.()) ?? []) await perguntarConfirmacao(c, x);
+      if (await o.terminou()) fim();
     })();
   });
 }
 
-export async function acompanharIntegracao(c: ClienteRpc, id: number): Promise<void> {
-  await new Promise<void>((resolve) => {
-    let fila = Promise.resolve();
-    const off = c.aoEvento((nome, dados) => {
-      fila = fila.then(async () => {
-        if (nome === 'integracao.evento') {
-          const d = dados as MapaEventos['integracao.evento'];
-          mostrarLinha({ em: new Date().toISOString(), tipo: d.evento.tipo, texto: d.evento.conteudo });
-        } else if (nome === 'confirmacao.pedida') {
-          await perguntarConfirmacao(c, dados as ConfirmacaoPendente);
-        } else if (nome === 'integracao.status') {
-          const d = dados as MapaEventos['integracao.status'];
-          mostrarLinha({ em: new Date().toISOString(), tipo: 'status', texto: `${d.status}${d.etapa ? `: ${d.etapa}` : ''}` });
-          if (d.status !== 'em_andamento') {
-            off();
-            const { integracao } = await c.chamar<{ integracao: Integracao }>('obter_integracao', { id });
-            mostrarIntegracao(integracao);
-            resolve();
-          }
-        }
-      });
-    });
-    c.aoFechar(() => resolve());
-    void (async () => {
-      await c.chamar('assinar', {});
-      const { integracao } = await c.chamar<{ integracao: Integracao }>('obter_integracao', { id });
-      if (integracao.status !== 'em_andamento') {
-        off();
-        mostrarIntegracao(integracao);
-        resolve();
-      }
-    })();
+/** Segue os eventos de uma tarefa até ela parar, respondendo confirmações neste terminal. */
+export function acompanhar(c: ClienteRpc, id: number): Promise<void> {
+  const obter = () => c.chamar<{ tarefa: Tarefa; confirmacoes: ConfirmacaoPendente[] }>('obter', { taskId: id });
+  return seguir(c, {
+    assinatura: { taskId: id },
+    evento: 'agente.evento',
+    status: 'tarefa.status',
+    linhaStatus: (d: MapaEventos['tarefa.status']) => `${d.de} → ${d.para}${d.motivo ? ` (${d.motivo})` : ''}`,
+    pendentes: async () => (await obter()).confirmacoes,
+    terminou: async () => {
+      const { tarefa: t } = await obter();
+      const parou = t.status !== 'ativa' && !(t.status === 'pendente' && t.na_fila);
+      if (parou) resumoFinal(t);
+      return parou;
+    },
+  });
+}
+
+export function acompanharIntegracao(c: ClienteRpc, id: number): Promise<void> {
+  return seguir(c, {
+    assinatura: {},
+    evento: 'integracao.evento',
+    status: 'integracao.status',
+    linhaStatus: (d: MapaEventos['integracao.status']) => `${d.status}${d.etapa ? `: ${d.etapa}` : ''}`,
+    terminou: async () => {
+      const { integracao: i } = await c.chamar<{ integracao: Integracao }>('obter_integracao', { id });
+      if (i.status !== 'em_andamento') mostrarIntegracao(i);
+      return i.status !== 'em_andamento';
+    },
   });
 }

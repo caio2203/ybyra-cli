@@ -4,7 +4,10 @@ import path from 'node:path';
 
 /**
  * IPC local por JSON em linhas: socket Unix no Linux/macOS, named pipe no Windows.
- * Nunca escuta em 0.0.0.0. Base para confirmações (fase 1) e para o daemon (fase 2).
+ * Nunca escuta em 0.0.0.0. Usado só pelo hook do agente para pedir confirmações.
+ *
+ * Não junte com o RPC do daemon: o hook herda o ambiente do agente (o Bash dele vê as mesmas variáveis).
+ * Este canal só sabe *pedir* confirmação ao desenvolvedor; o token do daemon permitiria ao agente aprovar a si mesmo.
  */
 export function enderecoIpc(nome: string, dirEstado: string): string {
   if (process.platform === 'win32') return `\\\\.\\pipe\\${nome}`;
