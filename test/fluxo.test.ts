@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { criarRepo, g, escrever, IDENTIDADE } from './helpers/git.js';
 import { ctxTeste, ExecutorMock, ProviderMock } from './helpers/mocks.js';
-import { processarMensagem, executarTarefa, recuperarOrfas } from '../src/app/tarefas.js';
+import { processarMensagem, executarTarefa, recuperarAoIniciar } from '../src/app/tarefas.js';
 import { verificarTexto } from '../src/infra/git/commitPolicy.js';
 
 const nao = async () => false;
@@ -121,20 +121,35 @@ describe('fluxo de tarefa (fase 1)', () => {
     expect(verificarTexto(msgs)).toEqual([]);
   });
 
-  it('tarefa ativa sem processo vivo vira falhou na inicialização, preservando o worktree', async () => {
+  it('na inicialização: ativa sem sessão vira falhou; com sessão volta para a fila', async () => {
     const repo = repoGo();
-    const ctx = ctxTeste({ provider: new ProviderMock([nova('Órfã')]) });
-    const r = await processarMensagem(ctx, 'x', repo);
-    if (r.tipo !== 'tarefa_criada') throw new Error();
-    ctx.repos.tarefas.mudarStatus(r.tarefa.id, 'ativa');
-    expect(recuperarOrfas(ctx)).toEqual([r.tarefa.id]);
-    expect(ctx.repos.tarefas.obter(r.tarefa.id)!.status).toBe('falhou');
-    expect(fs.existsSync(r.tarefa.worktree_dir!)).toBe(true);
+    const ctx = ctxTeste({ provider: new ProviderMock([nova('Órfã'), nova('Retomável')]) });
+    const a = await processarMensagem(ctx, 'x', repo);
+    const b = await processarMensagem(ctx, 'y', repo);
+    if (a.tipo !== 'tarefa_criada' || b.tipo !== 'tarefa_criada') throw new Error();
+    ctx.repos.tarefas.mudarStatus(a.tarefa.id, 'ativa');
+    ctx.repos.tarefas.mudarStatus(b.tarefa.id, 'ativa');
+    ctx.repos.tarefas.atualizar(b.tarefa.id, { sessao_agente: 's-b' });
+    expect(recuperarAoIniciar(ctx)).toEqual({ falhas: [a.tarefa.id], retomadas: [b.tarefa.id] });
+    expect(ctx.repos.tarefas.obter(a.tarefa.id)!.status).toBe('falhou');
+    expect(fs.existsSync(a.tarefa.worktree_dir!)).toBe(true);
+    expect(ctx.repos.tarefas.obter(b.tarefa.id)).toMatchObject({ status: 'pendente', na_fila: 1 });
   });
 
   it('diretório fora de repositório git gera erro claro', async () => {
     const ctx = ctxTeste({ provider: new ProviderMock([nova('X')]) });
     const { tmpDir } = await import('./helpers/git.js');
     await expect(processarMensagem(ctx, 'x', tmpDir())).rejects.toThrow(/não é um repositório git/);
+  });
+});
+
+describe('nomes de branch', () => {
+  it('acrescenta sufixo se a branch já existir', async () => {
+    const repo = repoGo();
+    g(repo, 'branch', 'rt/1-health-check');
+    const ctx = ctxTeste({ provider: new ProviderMock([nova('Health check')]) });
+    const r = await processarMensagem(ctx, 'x', repo);
+    if (r.tipo !== 'tarefa_criada') throw new Error();
+    expect(r.tarefa.branch_tarefa).toBe('rt/1-health-check-2');
   });
 });
