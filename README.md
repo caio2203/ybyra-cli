@@ -7,6 +7,8 @@
 
 <p align="center"><em>Cada pedido, um galho. Um tronco só.</em></p>
 
+<p align="center"><a href="https://caio2203.github.io/ybyra-cli/">Documentação</a></p>
+
 <p align="center">
   <a href="https://github.com/caio2203/ybyra-cli/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/caio2203/ybyra-cli/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Linux e Windows" src="https://img.shields.io/badge/Linux%20e%20Windows-2C1922">
@@ -42,7 +44,7 @@ yy notificacoes on|off                    # liga/desliga as notificações do si
 yy doctor                                 # verifica node, git, claude, chaves, endpoint local, daemon
 yy --nova "<pedido>"                      # cria mesmo que pareça repetir uma tarefa aberta
 yy daemon status|stop
-yy daemon autostart [--status|--remover]  # inicia o daemon no login (systemd --user / tarefa agendada)
+yy daemon autostart [--status|--remover]  # inicia o daemon no login (systemd --user / chave Run do usuário)
 ```
 
 Os agentes rodam num daemon local (`ybyra daemon`), que sobe sozinho na primeira chamada.
