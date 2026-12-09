@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { criarRepo, escrever, tmpDir } from './helpers/git.js';
+import { criarRepo, escrever, tmpDir, g } from './helpers/git.js';
 import { ctxTeste, ExecutorMock } from './helpers/mocks.js';
 import { ate } from './helpers/adiavel.js';
 import { iniciarDaemon, type Daemon } from '../src/daemon/daemon.js';
@@ -30,7 +30,8 @@ async function preparar(exec: ExecutorMock, comElicitacao: boolean, resposta = t
   if (comElicitacao) {
     client.setRequestHandler(ElicitRequestSchema, async (req) => {
       perguntas.push(req.params.message);
-      return { action: 'accept', content: { permitir: resposta } };
+      const campo = Object.keys((req.params as { requestedSchema: { properties: Record<string, unknown> } }).requestedSchema.properties)[0]!;
+      return { action: 'accept', content: { [campo]: resposta } };
     });
   }
   await Promise.all([server.connect(st), client.connect(ct)]);
@@ -45,7 +46,9 @@ describe('servidor MCP', () => {
   it('expõe as ferramentas do ybyra', async () => {
     const { client } = await preparar(new ExecutorMock(() => ({})), false);
     const nomes = (await client.listTools()).tools.map((t) => t.name).sort();
-    expect(nomes).toEqual(['cancelar', 'complementar', 'confirmar', 'criar_tarefa', 'diff', 'integrar', 'logs', 'status']);
+    expect(nomes).toEqual([
+      'aprovar_integracao', 'cancelar', 'complementar', 'confirmar', 'criar_tarefa', 'descartar_integracao', 'diff', 'integrar', 'logs', 'status', 'status_integracao',
+    ]);
   });
 
   it('cria tarefa sem roteador, acompanha status, complementa e mostra diff', async () => {
@@ -104,6 +107,30 @@ describe('servidor MCP', () => {
     d!.ctx.repos.tarefas.obter(1);
     await chamar('cancelar', { taskId: 1 });
     await d!.agendador.ocioso();
+  });
+
+  it.each([true, false])('integra pela sessão e só avança a main se o desenvolvedor aprovar (%s)', async (aprova) => {
+    const exec = new ExecutorMock((e) => {
+      if (!e.chave?.startsWith('integracao-')) escrever(e.worktreeDir, { 'novo.txt': 'novo\n' });
+      return {};
+    });
+    const { chamar, perguntas, repo } = await preparar(exec, true, aprova);
+    await chamar('criar_tarefa', { titulo: 'Novo arquivo', brief: 'criar novo.txt', complexidade: 'baixa' });
+    await ate(() => d!.ctx.repos.tarefas.obter(1)?.status === 'aguardando_merge');
+    const antes = g(repo, 'rev-parse', 'main');
+    expect((await chamar('integrar')).texto).toMatch(/Integração #1 iniciada/);
+    await d!.integracoesOciosas();
+    expect((await chamar('status_integracao')).texto).toContain('aguardando_aprovacao');
+    const r = await chamar('aprovar_integracao');
+    expect(perguntas.at(-1)).toContain('Integrar rt/integracao-');
+    if (aprova) {
+      expect(r.texto).toContain('Aprovada pelo desenvolvedor');
+      expect(g(repo, 'rev-parse', 'main')).not.toBe(antes);
+      expect(d!.ctx.repos.tarefas.obter(1)!.status).toBe('concluida');
+    } else {
+      expect(r.texto).toContain('Não aprovada');
+      expect(g(repo, 'rev-parse', 'main')).toBe(antes);
+    }
   });
 
   it('erros viram resposta de erro da ferramenta', async () => {
