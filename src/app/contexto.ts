@@ -84,7 +84,8 @@ export function criarContexto(o: OpcoesContexto = {}): Contexto {
     repos: criarRepos(db),
     bus: new Barramento(),
     log: o.log ?? criarLogger(paths.logs),
-    notifier: o.notifier ?? new NotifierSistema(),
+    // Lido a cada envio: `yy notificacoes off` vale para o daemon que já está rodando.
+    notifier: ((base: Notifier): Notifier => ({ nome: base.nome, notificar: (n) => (config.notificacoes.ativas ? base.notificar(n) : Promise.resolve()) }))(o.notifier ?? new NotifierSistema()),
     detectores: carregarDetectores(paths.config),
     comandoHook: o.comandoHook ?? comandoHookPadrao(),
     provider(nome = config.roteador.provedor) {

@@ -9,6 +9,11 @@ import { conectarDaemon } from '../src/daemon/cliente.js';
 import { modoInterativo } from '../src/cli/interativo.js';
 import { unidadeSystemd, comandoTarefaWindows, arquivoUnidade } from '../src/infra/platform/autostart.js';
 import { emWsl, scriptToast } from '../src/adapters/notifiers/sistema.js';
+import fs from 'node:fs';
+import { appPaths } from '../src/infra/platform/paths.js';
+import { definirNotificacoes, loadConfig } from '../src/infra/config/load.js';
+import { tmpDir } from './helpers/git.js';
+import type { Notificacao } from '../src/ports/notifier.js';
 
 let d: Daemon | undefined;
 afterEach(async () => {
@@ -93,5 +98,28 @@ describe('notificações', () => {
     const s = scriptToast({ titulo: "tarefa d'água", corpo: '<b>pronto</b> & ok\nlinha' });
     expect(s).toContain("'tarefa d''água'");
     expect(s).toContain("' b pronto /b    ok linha'");
+  });
+
+  it('yy notificacoes off: grava no config preservando comentários e silencia o daemon em execução', async () => {
+    const paths = appPaths({ YBYRA_HOME: tmpDir() });
+    const arquivo = definirNotificacoes(paths, false);
+    expect(loadConfig(paths).notificacoes.ativas).toBe(false);
+    expect(fs.readFileSync(arquivo, 'utf8')).toContain('# Notificações do sistema');
+    definirNotificacoes(paths, true);
+    expect(loadConfig(paths).notificacoes.ativas).toBe(true);
+    // config antigo, sem a seção
+    fs.writeFileSync(arquivo, '[git]\nprefixo_branch = "rt"\n');
+    definirNotificacoes(paths, false);
+    expect(loadConfig(paths)).toMatchObject({ notificacoes: { ativas: false }, git: { prefixo_branch: 'rt' } });
+
+    const enviadas: Notificacao[] = [];
+    d = await iniciarDaemon(ctxTeste({ notifier: { nome: 'x', notificar: async (n: Notificacao) => void enviadas.push(n) } }));
+    const c = (await conectarDaemon(d.ctx.paths))!;
+    await c.chamar('notificacoes', { ativas: false });
+    await d.ctx.notifier.notificar({ titulo: 'a', corpo: 'b' });
+    await c.chamar('notificacoes', { ativas: true });
+    await d.ctx.notifier.notificar({ titulo: 'c', corpo: 'd' });
+    expect(enviadas.map((n) => n.titulo)).toEqual(['c']);
+    c.fechar();
   });
 });

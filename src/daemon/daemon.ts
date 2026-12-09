@@ -169,6 +169,11 @@ export async function iniciarDaemon(ctx: Contexto, o: { aoParar?: () => void } =
 
     custos: () => ctx.repos.uso.resumoPorDiaModelo(),
 
+    notificacoes: (p) => {
+      ctx.config.notificacoes.ativas = z.boolean().parse(p['ativas']);
+      return { ativas: ctx.config.notificacoes.ativas };
+    },
+
     memoria: (p) =>
       operarMemoria(
         ctx,

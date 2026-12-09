@@ -30,6 +30,20 @@ export function loadConfig(paths: AppPaths): Config {
   return parseConfig(fs.readFileSync(file, 'utf8'), file);
 }
 
+/** Liga/desliga notificações no config.toml do usuário, preservando comentários e o resto do arquivo. */
+export function definirNotificacoes(paths: AppPaths, ativas: boolean): string {
+  loadConfig(paths);
+  const file = path.join(paths.config, 'config.toml');
+  const texto = fs.readFileSync(file, 'utf8');
+  const secao = /^\[notificacoes\][^\[]*/m;
+  const novo = secao.test(texto)
+    ? texto.replace(secao, (s) => (/^ativas\s*=/m.test(s) ? s.replace(/^ativas\s*=.*$/m, `ativas = ${ativas}`) : s.replace(/\n?$/, `\nativas = ${ativas}\n`)))
+    : `${texto.replace(/\n*$/, '\n')}\n[notificacoes]\nativas = ${ativas}\n`;
+  parseConfig(novo, file);
+  fs.writeFileSync(file, novo);
+  return file;
+}
+
 export function parseConfig(text: string, origem = 'config.toml'): Config {
   const raw = parse(text);
   const r = ConfigSchema.safeParse(raw);

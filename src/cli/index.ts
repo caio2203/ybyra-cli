@@ -14,7 +14,7 @@ import { modoInterativo } from './interativo.js';
 import { diagnosticar } from '../app/diagnostico.js';
 import type { ItemContexto } from '../app/memoria.js';
 import type { RegistroMemoria } from '../infra/db/repos.js';
-import { loadConfig } from '../infra/config/load.js';
+import { loadConfig, definirNotificacoes } from '../infra/config/load.js';
 import { instalarAutostart, removerAutostart, statusAutostart } from '../infra/platform/autostart.js';
 import { rodarServidorMcp } from '../mcp/servidor.js';
 import { contextoSessao } from '../mcp/sessao.js';
@@ -310,6 +310,27 @@ programa
       ])));
     }),
   );
+
+programa
+  .command('notificacoes [estado]')
+  .description('liga ou desliga as notificações do sistema (on | off); sem argumento, mostra o estado')
+  .action(async (estado?: string) => {
+    const paths = appPaths();
+    if (!estado) return console.log(`notificações: ${loadConfig(paths).notificacoes.ativas ? 'ligadas' : 'desligadas'}`);
+    const ativas = z.enum(['on', 'off']).parse(estado) === 'on';
+    const arquivo = definirNotificacoes(paths, ativas);
+    const c = await conectarDaemon(paths);
+    if (c) {
+      try {
+        await c.chamar('notificacoes', { ativas });
+      } catch {
+        console.log(cor.fraco('o daemon em execução é de uma versão anterior: vale a partir do próximo início (yy daemon stop).'));
+      } finally {
+        c.fechar();
+      }
+    }
+    console.log(`notificações ${ativas ? 'ligadas' : 'desligadas'} (${arquivo}).`);
+  });
 
 programa
   .command('doctor')

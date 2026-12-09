@@ -44,6 +44,10 @@ modelo = "claude-opus-5-5"
 # executor = "claude-cli"
 timeout_comando_s = 1200
 
+[notificacoes]
+# Notificações do sistema (tarefa pronta, falha, confirmação pendente). Também: yy notificacoes off
+ativas = true
+
 [memoria]
 # Memória persistente por repositório: o que as tarefas fizeram, decisões, convenções e
 # aprendizados de integração. Vai para o roteador (orquestrador) e para o brief de cada agente.

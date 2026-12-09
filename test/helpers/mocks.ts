@@ -6,6 +6,7 @@ import { abrirDb } from '../../src/infra/db/db.js';
 import { ConfigSchema } from '../../src/infra/config/schema.js';
 import { appPaths } from '../../src/infra/platform/paths.js';
 import { NotifierNulo } from '../../src/adapters/notifiers/sistema.js';
+import type { Notifier } from '../../src/ports/notifier.js';
 import { criarLogger } from '../../src/infra/log.js';
 import { tmpDir } from './git.js';
 
@@ -42,7 +43,7 @@ export class ExecutorMock implements AgentExecutor {
   }
 }
 
-export function ctxTeste(o: { provider?: ModelProvider; executor?: AgentExecutor; config?: Record<string, unknown> } = {}): Contexto {
+export function ctxTeste(o: { provider?: ModelProvider; executor?: AgentExecutor; config?: Record<string, unknown>; notifier?: Notifier } = {}): Contexto {
   const home = tmpDir('ybyra-home-');
   const paths = appPaths({ YBYRA_HOME: home });
   const config = ConfigSchema.parse({ roteador: { provedor: 'mock' }, executor: { padrao: 'mock' }, ...o.config });
@@ -50,7 +51,7 @@ export function ctxTeste(o: { provider?: ModelProvider; executor?: AgentExecutor
     paths,
     config,
     db: abrirDb(path.join(home, 'teste.db')),
-    notifier: new NotifierNulo(),
+    notifier: o.notifier ?? new NotifierNulo(),
     log: criarLogger(null),
     comandoHook: 'true',
     provedores: new Map([['mock', () => o.provider ?? new ProviderMock(['{"tipo":"conversa","resposta":"ok"}'])]]),

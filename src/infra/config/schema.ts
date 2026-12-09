@@ -57,6 +57,7 @@ export const ConfigSchema = z.object({
     })
     .prefault({}),
   /** Integração com sessões do Claude Code (plugin). */
+  notificacoes: z.object({ ativas: z.boolean().default(true) }).prefault({}),
   memoria: z
     .object({
       /** Memória persistente por repositório, compartilhada entre agentes e orquestrador. */

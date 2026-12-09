@@ -18,6 +18,7 @@ yy descartar <id> · yy integracoes        # descarta uma integração / lista
 yy                                        # modo interativo: pedidos + eventos ao vivo + confirmações
 yy custos [--por tarefa|integracao|papel|modelo] [--desde 7d]
 yy memoria [busca] · -a "<convenção>" -t convencao · --fixar <id>   # memória do repositório
+yy notificacoes on|off                    # liga/desliga as notificações do sistema
 yy doctor                                 # verifica node, git, claude, chaves, endpoint local, daemon
 yy --nova "<pedido>"                      # cria mesmo que pareça repetir uma tarefa aberta
 yy daemon status|stop
