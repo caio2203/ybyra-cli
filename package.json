@@ -20,7 +20,8 @@
     ".mcp.json",
     "hooks",
     "skills",
-    "commands"
+    "commands",
+    "npm-shrinkwrap.json"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
