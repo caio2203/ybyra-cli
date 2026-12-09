@@ -3,7 +3,7 @@ import path from 'node:path';
 import { packageRoot } from '../infra/config/load.js';
 
 /** Prompts versionados em src/prompts/<nome>.v<N>.md. */
-export const VERSOES = { roteador: 2, agente: 1, brief: 2, integracao: 1 } as const;
+export const VERSOES = { roteador: 2, agente: 2, brief: 2, integracao: 2 } as const;
 export type NomePrompt = keyof typeof VERSOES;
 
 const cache = new Map<string, string>();

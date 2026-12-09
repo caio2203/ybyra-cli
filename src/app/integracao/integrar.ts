@@ -15,7 +15,8 @@ import {
 } from '../../infra/git/integracao.js';
 import { exigirNomeRefValido, verificarTexto } from '../../infra/git/commitPolicy.js';
 import { mensagemCommitSegura } from '../tarefas.js';
-import { lembrarIntegracao } from '../memoria.js';
+import { lembrarIntegracao, recuperar, secaoMemoriaBrief } from '../memoria.js';
+import { objetivo } from '../roteador.js';
 import { shellDoSistema, type Shell } from '../../infra/shell.js';
 
 export interface AnaliseIntegracao {
@@ -145,7 +146,7 @@ function descreverTarefas(ctx: Contexto, ids: number[]): string {
   return ids
     .map((id) => {
       const t = ctx.repos.tarefas.obter(id)!;
-      return `### Tarefa #${t.id}: ${t.titulo} (\`${t.branch_tarefa}\`)\n${t.resumo_agente ?? '(sem resumo)'}`;
+      return `### Tarefa #${t.id}: ${t.titulo} (\`${t.branch_tarefa}\`)\n**Objetivo pedido:** ${objetivo(t.brief)}\n\n**O que o agente fez:**\n${t.resumo_agente ?? '(sem resumo)'}`;
     })
     .join('\n\n');
 }
@@ -177,6 +178,7 @@ export async function executarIntegracao(ctx: Contexto, id: number, o: OpcoesInt
     const texto = renderizar(prompt('integracao'), {
       id, etapa: titulo, branch: integ.branch_integracao, base: integ.branch_base,
       tarefas: descreverTarefas(ctx, analise.ordem), analise: descreverAnalise(analise), instrucoes,
+      memoria: ctx.config.memoria.ativa ? secaoMemoriaBrief(recuperar(ctx, integ.repo_dir, analise.ordem.map((t) => ctx.repos.tarefas.obter(t)!.titulo).join(' '), ctx.config.memoria.itens_brief), []) : '',
       cmd_build: stack.comandos.build || '(não definido)', cmd_test: stack.comandos.test || '(não definido)', cmd_lint: stack.comandos.lint || '(não definido)',
     });
     const exec = ctx.executor(ctx.config.integracao.executor ?? ctx.config.executor.padrao);
@@ -187,6 +189,7 @@ export async function executarIntegracao(ctx: Contexto, id: number, o: OpcoesInt
     });
     for (const u of r.usos) registrarUso(ctx, 'integracao', u, undefined, id);
     if (!r.resumo) ctx.log.warn({ integracaoId: id, erro: r.erro }, 'agente de integração sem resumo');
+    if (r.resumo?.aprendizados?.length && ctx.config.memoria.ativa) lembrarIntegracao(ctx, integ.repo_dir, id, r.resumo.aprendizados);
     return r.resumo;
   };
 

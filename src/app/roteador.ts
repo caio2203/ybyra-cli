@@ -14,7 +14,7 @@ export interface ResumoTarefaAberta {
 }
 
 /** Do brief renderizado, só o objetivo (o resto é igual para todas as tarefas). */
-function objetivo(brief: string): string {
+export function objetivo(brief: string): string {
   const m = /## Objetivo\n([\s\S]*?)(\n## |$)/.exec(brief);
   return (m?.[1] ?? brief).replace(/\s+/g, ' ').trim();
 }
