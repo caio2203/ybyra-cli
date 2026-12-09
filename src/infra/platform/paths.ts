@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -47,9 +48,21 @@ function build(data: string, config: string, state: string): AppPaths {
 }
 
 /** Compara caminhos respeitando a insensibilidade a maiúsculas do Windows. */
+/**
+ * Caminho canônico: absoluto, sem links simbólicos e, no Windows, com nomes longos (RUNNER~1 → runneradmin)
+ * e a caixa real do disco. Se o caminho não existe, só resolve.
+ */
+export function canonico(p: string): string {
+  try {
+    return fs.realpathSync.native(path.resolve(p));
+  } catch {
+    return path.resolve(p);
+  }
+}
+
 export function samePath(a: string, b: string, platform: NodeJS.Platform = process.platform): boolean {
-  const na = path.resolve(a);
-  const nb = path.resolve(b);
+  const na = canonico(a);
+  const nb = canonico(b);
   return platform === 'win32' ? na.toLowerCase() === nb.toLowerCase() : na === nb;
 }
 

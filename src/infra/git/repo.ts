@@ -1,3 +1,4 @@
+import { canonico } from '../platform/paths.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -6,7 +7,7 @@ import { exigirMensagemValida, exigirNomeRefValido } from './commitPolicy.js';
 
 export async function raizRepo(dir: string): Promise<string | null> {
   const r = await git(dir, ['rev-parse', '--show-toplevel'], { permitirFalha: true });
-  return r.code === 0 ? path.resolve(r.stdout.trim()) : null;
+  return r.code === 0 ? canonico(r.stdout.trim()) : null;
 }
 
 export async function branchAtual(repo: string): Promise<string> {

@@ -1,5 +1,6 @@
 import type { Contexto } from '../app/contexto.js';
 import { raizRepo } from '../infra/git/repo.js';
+import { samePath } from '../infra/platform/paths.js';
 import { resumoTarefa } from './servidor.js';
 
 /**
@@ -10,7 +11,7 @@ export async function contextoSessao(ctx: Contexto, dirProjeto: string): Promise
   if (!ctx.config.claude_code.delegar_por_padrao) return '';
   const repo = await raizRepo(dirProjeto);
   if (!repo) return '';
-  const abertas = ctx.repos.tarefas.abertas().filter((t) => t.repo_dir === repo);
+  const abertas = ctx.repos.tarefas.abertas().filter((t) => samePath(t.repo_dir, repo));
   const linhas = [
     'O ybyra está ativo neste repositório. Pedidos de implementação (features, correções, refatorações, testes) devem ser delegados',
     'pelas ferramentas MCP do ybyra, conforme a skill "ybyra": uma tarefa por pedido distinto (criar_tarefa), complementos para',
