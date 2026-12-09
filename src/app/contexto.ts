@@ -21,6 +21,7 @@ import { ClaudeCliExecutor } from '../adapters/executors/claudeCli.js';
 import { ClaudeSdkExecutor } from '../adapters/executors/claudeSdk.js';
 import { NativoExecutor } from '../adapters/executors/nativo.js';
 import { NotifierSistema } from '../adapters/notifiers/sistema.js';
+import { argvProprio } from '../daemon/cliente.js';
 
 export type FabricaProvider = (c: Contexto) => ModelProvider;
 export type FabricaExecutor = (c: Contexto) => AgentExecutor;
@@ -113,7 +114,6 @@ export function criarContexto(o: OpcoesContexto = {}): Contexto {
 /** Reexecuta este mesmo binário (node + loader + entrada) no modo hook. */
 export function comandoHookPadrao(): string {
   const q = (s: string) => `"${s.replace(/\\/g, '/').replace(/"/g, '\\"')}"`;
-  const loader = process.execArgv.filter((a, i, arr) => a === '--import' || arr[i - 1] === '--import');
-  const entrada = process.argv[1] ?? '';
-  return [q(process.execPath), ...loader.map((a) => (a.startsWith('-') ? a : q(a))), q(entrada), 'hook', 'pre-tool'].join(' ');
+  const { exe, args } = argvProprio('hook', 'pre-tool');
+  return [exe, ...args].map((a) => (/^[\w-]+$/.test(a) ? a : q(a))).join(' ');
 }

@@ -9,6 +9,8 @@ export interface MapaEventos {
   'agente.evento': { taskId: number; evento: EventoAgente };
   'agente.confirmacao': { taskId: number; comando: string; motivo: string };
   'uso.registrado': { taskId?: number | undefined; papel: string; uso: Uso; custo: number };
+  'confirmacao.pedida': { id: string; taskId: number; comando: string; motivo: string };
+  'confirmacao.respondida': { id: string; taskId: number; permitir: boolean; por: string };
 }
 
 export class Barramento {

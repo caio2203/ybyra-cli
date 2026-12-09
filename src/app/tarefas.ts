@@ -94,7 +94,7 @@ export async function criarTarefa(
   });
   ctx.repos.mensagens.adicionar(t.id, 'pedido', mensagem);
   try {
-    const branch = nomeBranchTarefa(ctx.config.git.prefixo_branch, t.id, i.titulo);
+    const branch = await branchLivre(repo, nomeBranchTarefa(ctx.config.git.prefixo_branch, t.id, i.titulo));
     const wt = await criarWorktreeTarefa(repo, branch, dirWorktree(ctx.paths.worktrees, repo, t.id));
     const brief = montarBrief({
       id: t.id, titulo: i.titulo, objetivo: i.brief, complexidade: i.complexidade, repo,
@@ -110,6 +110,15 @@ export async function criarTarefa(
     ctx.repos.tarefas.atualizar(t.id, { resultado: `falha ao preparar: ${(e as Error).message}` });
     mudarStatus(ctx, t.id, 'falhou', 'falha ao preparar worktree');
     throw e;
+  }
+}
+
+/** Evita colidir com branch existente (ex.: banco recriado e ids reiniciados). */
+async function branchLivre(repo: string, nome: string): Promise<string> {
+  for (let n = 1; ; n++) {
+    const candidato = n === 1 ? nome : `${nome}-${n}`;
+    const r = await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${candidato}`], { permitirFalha: true });
+    if (r.code !== 0) return candidato;
   }
 }
 
@@ -129,8 +138,21 @@ export interface OpcoesExecucao {
   signal?: AbortSignal | undefined;
 }
 
-/** Roda (ou retoma) o agente da tarefa até concluir, pedir esclarecimento ou falhar. */
+/**
+ * Roda (ou retoma) o agente da tarefa até concluir, pedir esclarecimento ou falhar.
+ * Complementos que chegarem durante a execução são entregues na etapa seguinte, na mesma sessão.
+ */
 export async function executarTarefa(ctx: Contexto, id: number, o: OpcoesExecucao): Promise<Tarefa> {
+  for (;;) {
+    const t = await executarEtapa(ctx, id, o);
+    const pendentes = ctx.repos.mensagens.listar(id).some((m) => m.tipo === 'complemento' && !m.entregue);
+    const podeSeguir = ['aguardando_merge', 'pendente', 'falhou'].includes(t.status) && !o.signal?.aborted;
+    if (!pendentes || !podeSeguir) return t;
+    ctx.log.info({ taskId: id }, 'entregando complementos na próxima etapa');
+  }
+}
+
+async function executarEtapa(ctx: Contexto, id: number, o: OpcoesExecucao): Promise<Tarefa> {
   let t = ctx.repos.tarefas.obter(id);
   if (!t) throw new Error(`Tarefa #${id} não existe`);
   if (!t.worktree_dir || !t.branch_base) throw new Error(`Tarefa #${id} não tem worktree`);
@@ -143,9 +165,10 @@ export async function executarTarefa(ctx: Contexto, id: number, o: OpcoesExecuca
     ? [t.brief, ...complementos.map((c) => `\n## Complemento\n${c.conteudo}`)].join('\n')
     : `Complementos do desenvolvedor para a tarefa #${id}:\n${complementos.map((c) => `- ${c.conteudo}`).join('\n') || '- continue a tarefa'}\n\nAo terminar, responda novamente com o JSON de resumo.`;
 
+  ctx.repos.tarefas.atualizar(id, { na_fila: 0 });
   t = mudarStatus(ctx, id, 'ativa', primeira ? 'agente iniciado' : 'agente retomado');
-  marcarPid(ctx, id);
   const controle = new AbortController();
+  if (o.signal?.aborted) controle.abort();
   o.signal?.addEventListener('abort', () => controle.abort(), { once: true });
 
   try {
@@ -168,7 +191,8 @@ export async function executarTarefa(ctx: Contexto, id: number, o: OpcoesExecuca
     for (const u of r.usos) registrarUso(ctx, 'agente', u, id);
     if (r.sessao) ctx.repos.tarefas.atualizar(id, { sessao_agente: r.sessao });
 
-    if (ctx.repos.tarefas.obter(id)!.status === 'cancelada' || r.erro === 'cancelada') {
+    // Cancelada pelo desenvolvedor, ou interrompida (desligamento do daemon): quem interrompeu decide o status.
+    if (ctx.repos.tarefas.obter(id)!.status === 'cancelada' || r.erro === 'cancelada' || controle.signal.aborted) {
       return ctx.repos.tarefas.obter(id)!;
     }
     if (!r.resumo) {
@@ -183,8 +207,6 @@ export async function executarTarefa(ctx: Contexto, id: number, o: OpcoesExecuca
     ctx.repos.tarefas.atualizar(id, { resultado: msg });
     if (ctx.repos.tarefas.obter(id)!.status === 'ativa') mudarStatus(ctx, id, 'falhou', 'erro no executor');
     throw e;
-  } finally {
-    limparPid(ctx, id);
   }
 }
 
@@ -211,6 +233,7 @@ async function finalizar(ctx: Contexto, t: Tarefa, r: ResumoAgente): Promise<Tar
     ctx.repos.mensagens.adicionar(id, 'evento', `pergunta do agente: ${pergunta}`);
     ctx.repos.tarefas.atualizar(id, { resultado: `aguardando resposta: ${pergunta}` });
     await ctx.notifier.notificar({ titulo: `ybyra #${id} precisa de você`, corpo: pergunta.slice(0, 200), urgente: true });
+    ctx.repos.tarefas.atualizar(id, { na_fila: 0 });
     return mudarStatus(ctx, id, 'pendente', 'agente pediu esclarecimento');
   }
 
@@ -249,40 +272,28 @@ export function mensagemCommitSegura(proposta: string, titulo: string): string {
   return verificarTexto(alt).length === 0 ? alt : `feat: ${slugify(titulo).replace(/-/g, ' ')}`;
 }
 
-/* ---- recuperação de tarefas órfãs (processo morreu com a tarefa ativa) ---- */
+/* ---- recuperação na inicialização do daemon ---- */
 
-function arquivoPid(ctx: Contexto, id: number): string {
-  return path.join(ctx.paths.state, 'run', `tarefa-${id}`, 'pid');
-}
-function marcarPid(ctx: Contexto, id: number): void {
-  const f = arquivoPid(ctx, id);
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, String(process.pid));
-}
-function limparPid(ctx: Contexto, id: number): void {
-  fs.rmSync(arquivoPid(ctx, id), { force: true });
-}
-function vivo(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
-  }
-}
-
-/** Marca como `falhou` as tarefas `ativa` cujo processo não existe mais; preserva os worktrees. */
-export function recuperarOrfas(ctx: Contexto): number[] {
-  const orfas: number[] = [];
+/**
+ * Tarefas `ativa` encontradas na inicialização foram interrompidas (o daemon é o único executor).
+ * Com sessão do agente: voltam para a fila e são retomadas. Sem sessão: `falhou`. Worktrees são preservados.
+ */
+export function recuperarAoIniciar(ctx: Contexto): { retomadas: number[]; falhas: number[] } {
+  const retomadas: number[] = [];
+  const falhas: number[] = [];
   for (const t of ctx.repos.tarefas.listar({ status: ['ativa'] })) {
-    const f = arquivoPid(ctx, t.id);
-    const pid = fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8')) : NaN;
-    if (Number.isFinite(pid) && pid !== process.pid && vivo(pid)) continue;
-    ctx.repos.tarefas.atualizar(t.id, { resultado: `interrompida; worktree preservado em ${t.worktree_dir ?? '?'}` });
-    mudarStatus(ctx, t.id, 'falhou', 'processo interrompido');
-    orfas.push(t.id);
+    if (t.sessao_agente) {
+      ctx.repos.mensagens.adicionar(t.id, 'complemento', 'A execução anterior foi interrompida. Verifique o estado do worktree (git status/diff) e continue de onde parou.', false);
+      mudarStatus(ctx, t.id, 'pendente', 'retomada após interrupção');
+      ctx.repos.tarefas.atualizar(t.id, { na_fila: 1 });
+      retomadas.push(t.id);
+    } else {
+      ctx.repos.tarefas.atualizar(t.id, { resultado: `interrompida; worktree preservado em ${t.worktree_dir ?? '?'}` });
+      mudarStatus(ctx, t.id, 'falhou', 'processo interrompido');
+      falhas.push(t.id);
+    }
   }
-  return orfas;
+  return { retomadas, falhas };
 }
 
 export { descreverStack };
