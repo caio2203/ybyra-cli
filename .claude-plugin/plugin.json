@@ -1,7 +1,7 @@
 {
   "name": "ybyra",
   "displayName": "ybyra",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Delega pedidos de implementação a agentes dedicados: um agente por tarefa, cada um em sua branch e git worktree, rodando em paralelo.",
   "author": {
     "name": "caio2203"

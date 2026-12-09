@@ -181,3 +181,21 @@ Formato: contexto · decisão · alternativas · motivo.
     - a permissão do `secrets.toml` e o estado do daemon.
 
     Sai com código 1 se houver erro.
+
+## D-033 — Memória persistente compartilhada entre agentes e orquestrador
+- **Problema:** cada agente trabalhava isolado. O orquestrador (roteador) só via as tarefas *abertas*, com título e brief cortados. Resumo, decisões e riscos de uma tarefa encerrada nunca voltavam ao contexto, e cada agente redescobria as convenções do projeto.
+- **Decisão:** tabela `memoria` (migração v4), por repositório, com tipos `tarefa`, `decisao`, `convencao`, `aprendizado` e `nota`.
+  - **Gravação automática:**
+    - quando um agente conclui: o que a tarefa fez (resumo + arquivos), as decisões e os `aprendizados`. `aprendizados` é um campo novo e opcional no resumo do agente, para as convenções não óbvias que ele descobriu;
+    - quando uma integração termina: conflitos e como foram resolvidos, ajustes, conflitos lógicos e falhas com a causa.
+  - **Gravação manual:** `yy memoria -a`, `/lembrar` e a ferramenta MCP `memoria`. Itens podem ser fixados.
+  - **Leitura pelo orquestrador:** o roteador (prompt v2) recebe `memoria_projeto` e os `arquivos` que cada tarefa aberta está alterando. Com isso ele resolve referências vagas, prefere complementar quando o pedido mexe nos mesmos arquivos e objetivo, e marca `relacionadas` em tarefas novas.
+  - **Leitura pelos agentes:** o brief (v2) traz a memória relevante, o resumo das tarefas relacionadas e os arquivos que as tarefas paralelas estão alterando, para reduzir conflitos na integração.
+  - **Sessão do Claude Code:** recebe fixadas, convenções e as últimas tarefas no início.
+- **Recuperação:** fixadas e convenções sempre entram; o resto vem por termos em comum com o pedido, mais um bônus de recência. O limite é configurável (`[memoria]`), para manter o custo do roteador previsível. Cada item mostra a situação da tarefa de origem ("já integrada na base", "pronta, ainda não integrada"…). Itens quase iguais não são regravados.
+- **Alternativas:** embeddings ou busca vetorial (exigiriam um modelo extra e mais dependências); despejar todo o histórico no prompt (custo crescente).
+- **Teste real:** o pedido "faz a raiz cúbica do mesmo jeito daquela que acabou de ficar pronta" virou uma tarefa nova relacionada à #4, com um brief que herdou as convenções e apontou que a raiz cúbica não deve rejeitar negativos.
+
+## D-034 — Rede de duplicatas não contesta tarefas citadas em `relacionadas`
+- **Decisão:** se o orquestrador cita uma tarefa aberta em `relacionadas`, ele já a considerou e a julgou distinta, então a checagem determinística (D-030) a ignora. Além disso, "teste/função/arquivo" deixam de contar como termos distintivos.
+- **Motivo:** falso positivo no teste real ("raiz cúbica" × "raiz quadrada", ambos "em math.js com teste").
