@@ -94,4 +94,23 @@ ALTER TABLE integracoes ADD COLUMN culpado TEXT;
 CREATE INDEX integracoes_status ON integracoes(status);
 `,
   },
+  {
+    versao: 4,
+    nome: 'memoria',
+    sql: `
+CREATE TABLE memoria (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  repo_dir      TEXT NOT NULL,
+  tipo          TEXT NOT NULL CHECK (tipo IN ('tarefa','decisao','convencao','aprendizado','nota')),
+  conteudo      TEXT NOT NULL,
+  arquivos      TEXT NOT NULL DEFAULT '[]',
+  task_id       INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+  integracao_id INTEGER REFERENCES integracoes(id) ON DELETE SET NULL,
+  fixada        INTEGER NOT NULL DEFAULT 0,
+  usos          INTEGER NOT NULL DEFAULT 0,
+  criado_em     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX memoria_repo ON memoria(repo_dir, tipo);
+`,
+  },
 ];

@@ -209,13 +209,79 @@ export class IntegracoesRepo {
   }
 }
 
+export const TIPOS_MEMORIA = ['tarefa', 'decisao', 'convencao', 'aprendizado', 'nota'] as const;
+export type TipoMemoria = (typeof TIPOS_MEMORIA)[number];
+
+export interface RegistroMemoria {
+  id: number;
+  repo_dir: string;
+  tipo: TipoMemoria;
+  conteudo: string;
+  /** JSON: string[] */
+  arquivos: string;
+  task_id: number | null;
+  integracao_id: number | null;
+  fixada: number;
+  usos: number;
+  criado_em: string;
+}
+
+export class MemoriaRepo {
+  constructor(private readonly db: Db) {}
+
+  adicionar(m: Omit<RegistroMemoria, 'id' | 'criado_em' | 'usos'>): RegistroMemoria {
+    const { lastInsertRowid } = this.db.run(
+      `INSERT INTO memoria (repo_dir, tipo, conteudo, arquivos, task_id, integracao_id, fixada)
+       VALUES ($r, $t, $c, $a, $task, $int, $f)`,
+      { $r: m.repo_dir, $t: m.tipo, $c: m.conteudo, $a: m.arquivos, $task: m.task_id, $int: m.integracao_id, $f: m.fixada },
+    );
+    return this.obter(lastInsertRowid)!;
+  }
+
+  obter(id: number): RegistroMemoria | undefined {
+    return this.db.get<RegistroMemoria>('SELECT * FROM memoria WHERE id = $id', { $id: id });
+  }
+
+  /** Em ordem de criação (mais antiga primeiro). */
+  listar(f: { repoDir?: string; tipos?: readonly TipoMemoria[] } = {}): RegistroMemoria[] {
+    const conds: string[] = [];
+    const params: Record<string, string> = {};
+    if (f.repoDir) {
+      conds.push('repo_dir = $repo');
+      params['$repo'] = f.repoDir;
+    }
+    if (f.tipos?.length) {
+      conds.push(`tipo IN (${f.tipos.map((_, i) => `$t${i}`).join(',')})`);
+      f.tipos.forEach((t, i) => (params[`$t${i}`] = t));
+    }
+    return this.db.all<RegistroMemoria>(`SELECT * FROM memoria ${conds.length ? `WHERE ${conds.join(' AND ')}` : ''} ORDER BY id`, params);
+  }
+
+  fixar(id: number, fixada: boolean): RegistroMemoria | undefined {
+    this.db.run('UPDATE memoria SET fixada = $f WHERE id = $id', { $f: fixada ? 1 : 0, $id: id });
+    return this.obter(id);
+  }
+
+  remover(id: number): boolean {
+    return this.db.run('DELETE FROM memoria WHERE id = $id', { $id: id }).changes > 0;
+  }
+
+  marcarUso(ids: number[]): void {
+    for (const id of ids) this.db.run('UPDATE memoria SET usos = usos + 1 WHERE id = $id', { $id: id });
+  }
+}
+
 export interface Repos {
   tarefas: TarefasRepo;
   mensagens: MensagensRepo;
   uso: UsoRepo;
   integracoes: IntegracoesRepo;
+  memoria: MemoriaRepo;
 }
 
 export function criarRepos(db: Db): Repos {
-  return { tarefas: new TarefasRepo(db), mensagens: new MensagensRepo(db), uso: new UsoRepo(db), integracoes: new IntegracoesRepo(db) };
+  return {
+    tarefas: new TarefasRepo(db), mensagens: new MensagensRepo(db), uso: new UsoRepo(db),
+    integracoes: new IntegracoesRepo(db), memoria: new MemoriaRepo(db),
+  };
 }
