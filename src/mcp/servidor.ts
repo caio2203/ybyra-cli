@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { AppPaths } from '../infra/platform/paths.js';
 import type { ClienteRpc } from '../infra/rpc.js';
 import { garantirDaemon } from '../daemon/cliente.js';
-import type { Tarefa } from '../domain/tipos.js';
+import type { Integracao, Tarefa } from '../domain/tipos.js';
 import type { ConfirmacaoPendente } from '../app/confirmacoes.js';
 import type { LinhaLog } from '../app/logTarefas.js';
 import { git } from '../infra/git/git.js';
@@ -30,7 +30,7 @@ export interface OpcoesMcp {
 
 /** Servidor MCP: a sessão do Claude Code delega tarefas ao daemon do ybyra. */
 export function criarServidorMcp(o: OpcoesMcp): McpServer {
-  const server = new McpServer({ name: 'ybyra', version: '0.3.0' }, { capabilities: { tools: {} } });
+  const server = new McpServer({ name: 'ybyra', version: '0.4.0' }, { capabilities: { tools: {} } });
   let cliente: ClienteRpc | undefined;
   const daemon = async (): Promise<ClienteRpc> => {
     if (!cliente) {
@@ -208,10 +208,68 @@ export function criarServidorMcp(o: OpcoesMcp): McpServer {
     'integrar',
     {
       title: 'Integrar tarefas prontas',
-      description: 'Integra as tarefas prontas (aguardando_merge) numa branch de integração, roda testes e pede aprovação.',
-      inputSchema: { taskIds: z.array(z.number().int().positive()).optional() },
+      description:
+        'Integra tarefas prontas (aguardando_merge) numa branch de integração: simula os merges, detecta conflitos textuais e lógicos, ' +
+        'mescla na ordem definida, resolve conflitos e faz ajustes, roda build/lint/testes. Não altera a branch base: isso só acontece com a aprovação do desenvolvedor.',
+      inputSchema: { taskIds: z.array(z.number().int().positive()).optional().describe('Omitido: todas as prontas do repositório') },
     },
-    seguro(async () => texto('A integração entra na fase 3 do ybyra. Por enquanto, revise com a ferramenta "diff".')),
+    seguro(async (a) => {
+      const r = await chamar<{ integracao: Integracao; analise: string }>('integrar', { ...(a.taskIds?.length ? { taskIds: a.taskIds } : {}), cwd: o.dirProjeto });
+      return texto(
+        `Integração #${r.integracao.id} iniciada em ${r.integracao.branch_integracao} (roda em segundo plano).\n\n${r.analise}\n\n` +
+          'Use "status_integracao" para acompanhar. Quando estiver aguardando aprovação, use "aprovar_integracao".',
+      );
+    }),
+  );
+
+  server.registerTool(
+    'status_integracao',
+    {
+      title: 'Status da integração',
+      description: 'Resumo da integração: branches integradas, conflitos e resolução, commits de ajuste, resultado dos testes e causa de falha.',
+      inputSchema: { id: z.number().int().positive().optional() },
+      annotations: { readOnlyHint: true },
+    },
+    seguro(async (a) => {
+      const r = await chamar<{ integracao: Integracao; logs: LinhaLog[] }>('obter_integracao', a.id ? { id: a.id } : {});
+      const i = r.integracao;
+      const ultimos = r.logs.slice(-8).map((l) => `${l.em.slice(11, 19)} ${l.tipo}: ${l.texto.split('\n')[0]}`).join('\n');
+      return texto(`Integração #${i.id} [${i.status}]${i.culpado ? ` — causa: ${i.culpado}` : ''}\n\n${i.resumo ?? '(em andamento)'}\n\nÚltimos eventos:\n${ultimos}`);
+    }),
+  );
+
+  server.registerTool(
+    'aprovar_integracao',
+    {
+      title: 'Aprovar integração',
+      description: 'Pede ao DESENVOLVEDOR (via elicitação) a aprovação para integrar na branch base. Você não aprova por ele.',
+      inputSchema: { id: z.number().int().positive().optional() },
+    },
+    seguro(async (a) => {
+      const { integracao: i } = await chamar<{ integracao: Integracao }>('obter_integracao', a.id ? { id: a.id } : {});
+      if (i.status !== 'aguardando_aprovacao') return texto(`Integração #${i.id} está ${i.status}.`, true);
+      if (!server.server.getClientCapabilities()?.elicitation) {
+        return texto(`Este cliente não permite pedir a aprovação diretamente. Peça ao desenvolvedor para rodar: yy aprovar ${i.id}`);
+      }
+      const r = await server.server.elicitInput({
+        message: `${i.resumo ?? ''}\n\nIntegrar ${i.branch_integracao} em ${i.branch_base}?`,
+        requestedSchema: { type: 'object', properties: { aprovar: { type: 'boolean', title: `Aprovar e avançar ${i.branch_base}?` } }, required: ['aprovar'] },
+      });
+      if (!(r.action === 'accept' && r.content?.['aprovar'] === true)) return texto(`Não aprovada pelo desenvolvedor; ${i.branch_base} não foi alterada.`);
+      const ap = await chamar<Integracao>('aprovar', { id: i.id });
+      return texto(`Aprovada pelo desenvolvedor: ${ap.branch_base} avançou para ${ap.commit_final?.slice(0, 8)}. Worktrees e branches das tarefas foram limpos.`);
+    }),
+  );
+
+  server.registerTool(
+    'descartar_integracao',
+    {
+      title: 'Descartar integração',
+      description: 'Descarta uma integração aguardando aprovação ou que falhou; as tarefas voltam a aguardar merge e a base não muda.',
+      inputSchema: { id: z.number().int().positive() },
+      annotations: { destructiveHint: true },
+    },
+    seguro(async (a) => texto(`Integração #${(await chamar<Integracao>('descartar', { id: a.id })).id} descartada.`)),
   );
 
   return server;
