@@ -31,5 +31,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Autostart real (chave Run do usuário)
+        if: runner.os == 'Windows'
+        env:
+          YBYRA_TESTE_AUTOSTART: '1'
+        run: npx vitest run test/autostart.real.test.ts
       - name: Auditoria de commits
         run: npm run audit:commits

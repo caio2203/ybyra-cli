@@ -199,3 +199,13 @@ Formato: contexto · decisão · alternativas · motivo.
 ## D-034 — Rede de duplicatas não contesta tarefas citadas em `relacionadas`
 - **Decisão:** se o orquestrador cita uma tarefa aberta em `relacionadas`, ele já a considerou e a julgou distinta, então a checagem determinística (D-030) a ignora. Além disso, "teste/função/arquivo" deixam de contar como termos distintivos.
 - **Motivo:** falso positivo no teste real ("raiz cúbica" × "raiz quadrada", ambos "em math.js com teste").
+
+## D-035: Autostart no Windows pela chave Run do usuário
+- **Decisão:** `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` com `node cli daemon start`, que sobe o daemon escondido e sai. Substitui `schtasks /SC ONLOGON`.
+- **Motivo:** tarefas agendadas com gatilho de logon exigem administrador num Windows comum, e para o usuário normal `yy daemon autostart` falharia com "Acesso negado". A chave Run do usuário não exige administrador. O custo é uma janela de console que pisca no login.
+- **Verificação:** `test/autostart.real.test.ts` (ligado com `YBYRA_TESTE_AUTOSTART=1`) instala com nome e `YBYRA_HOME` descartáveis, sobe o daemon pelo mecanismo do sistema, confere que ele responde e remove tudo. Roda no Windows do CI; no Linux foi rodado contra o `systemd --user` real. `YBYRA_SERVICO` dá outro nome ao serviço, para rodar mais de uma instância.
+
+## D-036: Correções da auditoria
+- O git de escrita escondido em `bash -c`, `eval` e subshells é negado: a busca é feita no texto inteiro do comando.
+- Uma falha na preparação de uma integração não deixa mais o repositório bloqueado. Dois pedidos simultâneos de integração são serializados.
+- O socket de confirmações por tarefa (`ipc.ts`) **continua separado** do RPC do daemon. O hook herda o ambiente do agente, e o token do daemon permitiria ao agente aprovar a si mesmo.

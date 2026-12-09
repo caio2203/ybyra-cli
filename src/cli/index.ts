@@ -388,13 +388,14 @@ daemon.command('status').description('estado do daemon').action(async () => {
 
 daemon
   .command('autostart')
-  .description('inicia o daemon no login (systemd --user no Linux, tarefa agendada no Windows)')
+  .description('inicia o daemon no login (systemd --user no Linux, chave Run do usuário no Windows)')
   .option('-r, --remover', 'desliga o início automático')
   .option('-s, --status', 'mostra o estado')
   .action(async (o: { remover?: boolean; status?: boolean }) => {
     if (o.status) return console.log(`autostart: ${await statusAutostart()}`);
     if (o.remover) return console.log(`autostart desligado: ${(await removerAutostart()).detalhe}`);
-    const { exe, args } = argvProprio('daemon');
+    // Windows: a chave Run abre console, então só dispara `daemon start` (que sobe o daemon escondido e sai).
+    const { exe, args } = argvProprio(...(process.platform === 'win32' ? ['daemon', 'start'] : ['daemon']));
     const env: Record<string, string> = {};
     if (process.platform !== 'win32') {
       // O serviço não herda o shell: leva PATH (para achar o claude/git) e YBYRA_HOME.
