@@ -1,0 +1,63 @@
+# Registro de decisões
+
+Formato: contexto · decisão · alternativas · motivo.
+
+## D-001 — Nome e comando
+- **Contexto:** a especificação usava `rt`.
+- **Decisão:** pacote `ybyra-cli`, comando `ybyra` com alias `yy`. Dados em `ybyra/` nos diretórios do sistema. Branches continuam `rt/<id>-<slug>` (prefixo configurável em `git.prefixo_branch`).
+- **Alternativas:** manter `rt`.
+- **Motivo:** escolha do usuário (2026-12-09).
+
+## D-002 — SQLite via `node:sqlite`
+- **Contexto:** precisamos de SQLite sem dor de binário nativo no Windows.
+- **Decisão:** `node:sqlite` (Node ≥ 22.13) atrás do adaptador `Db` (`src/infra/db/db.ts`). O ExperimentalWarning do Node 22 é suprimido apenas para o SQLite.
+- **Alternativas:** `better-sqlite3` (binários pré-compilados, mais maduro), `@libsql/client`.
+- **Motivo:** zero dependência nativa; troca para `better-sqlite3` exige mexer só no adaptador. WAL, `busy_timeout` e FKs ligados.
+
+## D-003 — Arquitetura em portas e adaptadores
+- **Contexto:** o usuário pediu tecnologias escaláveis para novas features.
+- **Decisão:** portas (`ModelProvider`, `AgentExecutor`, `Notifier`, `Shell`), registros por nome em `src/app/contexto.ts`, casos de uso em `src/app/` independentes da CLI e barramento de eventos tipado (`src/app/eventos.ts`).
+- **Alternativas:** módulos acoplados à CLI; framework de DI.
+- **Motivo:** daemon (fase 2), TUI/MCP (fase 4) e provedores novos plugam sem mudar o núcleo, e sem dependência de framework.
+
+## D-004 — Três executores, Claude Code CLI como padrão
+- **Contexto:** o usuário quer usar o Claude Code e também ter SDK e IA local.
+- **Decisão:**
+  - `claude-cli` (padrão): `claude -p --output-format stream-json --json-schema`, com a política aplicada por hook `PreToolUse` (`ybyra hook pre-tool`). Confirmações voltam ao processo ybyra por IPC local.
+  - `sdk`: Claude Agent SDK com chave de API e a mesma política num hook em processo.
+  - `nativo`: endpoint compatível com OpenAI (Ollama, llama.cpp…) com ferramentas próprias (ler, listar, buscar, escrever, editar, executar, concluir).
+- **Alternativas:** só o SDK (plano original).
+- **Motivo:** aproveita a instalação e o login existentes; a política fica num único módulo (`src/app/politica.ts`) para os três.
+
+## D-005 — O agente não faz commit; o sistema faz
+- **Contexto:** a regra de commits sem rastro precisa valer para tudo que os agentes produzem.
+- **Decisão:** o git de escrita é negado aos agentes (só leitura: status, diff, log, show…). Ao concluir, o agente devolve `mensagem_commit`; o sistema a valida (`commitPolicy.ts`), troca por uma neutra se violar e faz o commit com a identidade git do usuário. Depois audita todos os commits da branch.
+- **Alternativas:** deixar o agente commitar e validar depois.
+- **Motivo:** ponto único de controle; impede push, rebase, checkout e mudança de config por construção.
+
+## D-006 — Política de comandos (aprovada)
+- **Decisão:** comandos perigosos dos dois shells pedem confirmação; o git de escrita é negado; sair do worktree com `cd` é negado; arquivos fora do worktree ou em `.git` são negados; o resto é livre dentro do worktree. Sem stack detectada, build/instalação pedem confirmação (exceto `permitidos` do `.ybyra.toml`). Fora de um TTY, toda confirmação é negada.
+- **Motivo:** equilíbrio entre autonomia e segurança, aprovado pelo usuário.
+
+## D-007 — Arquivo de projeto `.ybyra.toml`
+- **Decisão:** aceita `.ybyra.toml` e `.rt.toml` (nome da especificação), com `[comandos]`, `[comandos.windows|linux|macos]`, `ignorar`, `permitidos` e `stack`.
+
+## D-008 — Stack da CLI
+- **Decisão:** commander (CLI), @clack/prompts (prompts), zod 4 (validação e JSON Schema), smol-toml, pino (logs com redação), vitest, TypeScript 7 (compilador nativo), sem bundler.
+- **Alternativas:** oclif, yargs, Ink (fica para o painel da fase 4), tsup.
+- **Motivo:** leves, mantidos e multiplataforma.
+
+## D-009 — JSON Schema em draft-07 sem `$schema`
+- **Contexto:** o `--json-schema` do Claude Code rejeitou o draft 2020-12 que o zod gera por padrão (achado no teste real).
+- **Decisão:** gerar com `target: 'draft-07'` e remover `$schema`.
+
+## D-010 — Worktrees fora do repositório
+- **Decisão:** `<dados>/wt/<hash8 do repo>/<id>`.
+- **Motivo:** não suja o projeto do usuário e mantém caminhos curtos (MAX_PATH no Windows).
+
+## D-011 — Tarefas órfãs
+- **Decisão:** cada execução grava `state/run/tarefa-N/pid`. Na inicialização, uma tarefa `ativa` sem processo vivo vira `falhou`, com o worktree preservado.
+- **Motivo:** a especificação pede retomar ou falhar; retomar automaticamente fica para o daemon (fase 2).
+
+## D-012 — Preços padrão
+- **Decisão:** a tabela vem no `config.toml` e no schema (USD/MTok): Haiku 5.5 0,10/0,50; Sonnet 5.5 2/10; Opus 5.5 4/20. Os executores Claude informam o custo real, que tem prioridade sobre a tabela.

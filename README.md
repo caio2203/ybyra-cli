@@ -1,0 +1,56 @@
+# ybyra
+
+Roteador local de tarefas para o dia a dia de desenvolvimento. Você escreve em linguagem
+natural; o roteador interpreta, reescreve como instrução técnica e cria **um agente por
+tarefa**, cada um em sua própria branch (`rt/<id>-<slug>`) e `git worktree`.
+
+```sh
+yy "cria um endpoint de health check"     # nova tarefa → rt/1-cria-endpoint-de-health-check
+yy "na verdade, verifica também o banco"  # complemento da tarefa aberta (sem novo agente)
+yy ls                                     # tarefas abertas
+yy show 1 · yy diff 1 · yy brief 1        # detalhes, diff contra a base, brief técnico
+yy cancel 1 · yy continuar 1 · yy custos
+```
+
+## Requisitos
+- Node.js ≥ 22.13 e git ≥ 2.38
+- Um executor:
+  - `claude-cli` (padrão): Claude Code instalado e logado;
+  - `sdk`: `ANTHROPIC_API_KEY` no ambiente ou em `secrets.toml` (permissão 600);
+  - `nativo`: endpoint compatível com OpenAI (Ollama, llama.cpp…) em `openai_compat.base_url`.
+
+## Instalação (desenvolvimento)
+```sh
+npm install && npm run build && npm link   # disponibiliza ybyra e yy
+```
+
+## Configuração
+`ybyra caminhos` mostra onde ficam os arquivos. `config.toml` é criado na primeira execução
+(modelos por complexidade, executor, preços, `merge.auto`…). `detectors.toml` no mesmo
+diretório substitui a lista de detectores de stack. Na raiz de um projeto, `.ybyra.toml`
+sobrepõe a detecção:
+
+```toml
+stack = "go"
+ignorar = ["tmp"]
+permitidos = ["make gen"]
+[comandos]
+test = "make test"
+[comandos.windows]
+test = "go test ./..."
+```
+
+## Segurança
+- Agentes só leem e escrevem dentro do worktree da tarefa; `.git` é intocável.
+- O git de escrita (commit, push, rebase, checkout…) é exclusivo do ybyra.
+- Comandos destrutivos (bash e PowerShell) pedem confirmação no terminal.
+- Commits usam a sua identidade git e passam pela política em `src/infra/git/commitPolicy.ts`
+  (mesma regra do hook `.githooks/commit-msg`).
+
+## Desenvolvimento
+```sh
+npm test            # vitest
+npm run typecheck
+npm run audit:commits
+```
+Decisões de arquitetura: [docs/decisoes.md](docs/decisoes.md).
