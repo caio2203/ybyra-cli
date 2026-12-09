@@ -1,0 +1,77 @@
+/** Migrações versionadas. Nunca edite uma migração já publicada: crie a próxima. */
+export interface Migracao {
+  versao: number;
+  nome: string;
+  sql: string;
+}
+
+export const migracoes: Migracao[] = [
+  {
+    versao: 1,
+    nome: 'inicial',
+    sql: `
+CREATE TABLE tasks (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  titulo          TEXT NOT NULL,
+  brief           TEXT NOT NULL DEFAULT '',
+  complexidade    TEXT NOT NULL CHECK (complexidade IN ('baixa','media','alta')),
+  modelo          TEXT NOT NULL,
+  executor        TEXT NOT NULL,
+  status          TEXT NOT NULL CHECK (status IN ('pendente','ativa','aguardando_merge','em_integracao','concluida','falhou','cancelada')),
+  repo_dir        TEXT NOT NULL,
+  branch_base     TEXT,
+  branch_tarefa   TEXT,
+  worktree_dir    TEXT,
+  stack_detectada TEXT,
+  resultado       TEXT,
+  resumo_agente   TEXT,
+  sessao_agente   TEXT,
+  tokens_entrada  INTEGER NOT NULL DEFAULT 0,
+  tokens_saida    INTEGER NOT NULL DEFAULT 0,
+  custo_estimado  REAL NOT NULL DEFAULT 0,
+  criado_em       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  atualizado_em   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX tasks_status ON tasks(status);
+
+CREATE TABLE task_messages (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id   INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  tipo      TEXT NOT NULL CHECK (tipo IN ('pedido','complemento','evento','confirmacao','resumo','erro')),
+  conteudo  TEXT NOT NULL,
+  entregue  INTEGER NOT NULL DEFAULT 0,
+  criado_em TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX task_messages_task ON task_messages(task_id, entregue);
+
+CREATE TABLE integracoes (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  repo_dir          TEXT NOT NULL,
+  branch_integracao TEXT NOT NULL,
+  branch_base       TEXT NOT NULL,
+  worktree_dir      TEXT,
+  tarefas_incluidas TEXT NOT NULL DEFAULT '[]',
+  conflitos         TEXT NOT NULL DEFAULT '[]',
+  ajustes           TEXT NOT NULL DEFAULT '[]',
+  resultado_testes  TEXT,
+  status            TEXT NOT NULL CHECK (status IN ('em_andamento','aguardando_aprovacao','aprovada','falhou','descartada')),
+  commit_final      TEXT,
+  criado_em         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  atualizado_em     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE uso_modelo (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id        INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+  integracao_id  INTEGER REFERENCES integracoes(id) ON DELETE SET NULL,
+  papel          TEXT NOT NULL CHECK (papel IN ('roteador','agente','integracao')),
+  modelo         TEXT NOT NULL,
+  tokens_entrada INTEGER NOT NULL DEFAULT 0,
+  tokens_saida   INTEGER NOT NULL DEFAULT 0,
+  custo_estimado REAL NOT NULL DEFAULT 0,
+  criado_em      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX uso_modelo_data ON uso_modelo(criado_em);
+`,
+  },
+];
