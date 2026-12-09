@@ -1,4 +1,24 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/caio2203/ybyra-cli/main/assets/marca/ybyra-logo-escuro.svg">
+    <img alt="ybyra" src="https://raw.githubusercontent.com/caio2203/ybyra-cli/main/assets/marca/ybyra-logo.svg" width="420">
+  </picture>
+</p>
+
+<p align="center"><em>Cada pedido, um galho. Um tronco só.</em></p>
+
+<p align="center">
+  <a href="https://github.com/caio2203/ybyra-cli/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/caio2203/ybyra-cli/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Linux e Windows" src="https://img.shields.io/badge/Linux%20%C2%B7%20Windows-22382B">
+  <img alt="Node 22+" src="https://img.shields.io/badge/node-%E2%89%A5%2022.13-B8321F">
+</p>
+
 # ybyra
+
+> *ybyrá*: em tupi, árvore, madeira. O pau-brasil era *ybyrá-pitanga*, a madeira vermelha.
+> O ybyra é uma árvore de branches: cada pedido vira um galho, trabalhado por um agente
+> próprio, e os galhos se juntam no tronco só quando você aprova. Identidade visual em
+> [docs/identidade.md](docs/identidade.md).
 
 Roteador local de tarefas para o dia a dia de desenvolvimento. Você escreve em linguagem
 natural; o roteador interpreta, reescreve como instrução técnica e cria **um agente por

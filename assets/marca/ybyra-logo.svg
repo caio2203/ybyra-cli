@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 578 128" width="578" height="128" role="img" aria-label="ybyra"><title>ybyra</title><g><g  fill="none" stroke="#1B1A17" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M26 24 L26 36 C26 58 64 52 64 76"/>
+<path d="M102 24 L102 36 C102 58 64 52 64 76"/>
+<path d="M64 16 L64 76"/>
+<path d="M64 76 L64 100"/>
+<path stroke-width="6.5" d="M64 100 C64 108 56 108 50 113"/>
+<path stroke-width="6.5" d="M64 100 C64 108 72 108 78 113"/>
+</g>
+<g >
+<circle cx="26" cy="22" r="9" fill="#B8321F"/>
+<circle cx="102" cy="22" r="9" fill="#B8321F"/>
+<circle cx="64" cy="14" r="9" fill="#B8321F"/>
+</g></g><g transform="translate(166 4)"><g transform="translate(0 0)" fill="none" stroke="#1B1A17" stroke-width="6.5" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 20 L6 30 C6 52 32 48 32 66 M58 20 L58 30 C58 52 32 48 32 66 M32 66 L32 100 M92 20 L92 100 M92 20 L118 20 a19 19 0 0 1 0 38 L92 58 M92 58 L121 58 a21 21 0 0 1 0 42 L92 100 M176 20 L176 30 C176 52 202 48 202 66 M228 20 L228 30 C228 52 202 48 202 66 M202 66 L202 100 M262 100 L262 20 L289 20 a20 20 0 0 1 0 40 L262 60 M286 60 L310 100 M344 100 L372 20 L400 100 M355 72 L389 72"/></g></g></svg>

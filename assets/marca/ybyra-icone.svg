@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="ybyra"><title>ybyra</title><circle cx="64" cy="64" r="64" fill="#22382B"/>
+<g transform="translate(64 66) scale(0.72) translate(-64 -64)" fill="none" stroke="#F3EEE4" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M26 24 L26 36 C26 58 64 52 64 76"/>
+<path d="M102 24 L102 36 C102 58 64 52 64 76"/>
+<path d="M64 16 L64 76"/>
+<path d="M64 76 L64 100"/>
+<path stroke-width="6.5" d="M64 100 C64 108 56 108 50 113"/>
+<path stroke-width="6.5" d="M64 100 C64 108 72 108 78 113"/>
+</g>
+<g transform="translate(64 66) scale(0.72) translate(-64 -64)">
+<circle cx="26" cy="22" r="9" fill="#B8321F"/>
+<circle cx="102" cy="22" r="9" fill="#B8321F"/>
+<circle cx="64" cy="14" r="9" fill="#B8321F"/>
+</g></svg>
