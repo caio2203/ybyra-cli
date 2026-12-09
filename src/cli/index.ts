@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import path from 'node:path';
+import { z } from 'zod';
 import { Command } from 'commander';
 import * as p from '@clack/prompts';
 import { criarContexto, type Contexto } from '../app/contexto.js';
@@ -10,6 +11,8 @@ import type { ConfirmacaoPendente } from '../app/confirmacoes.js';
 import type { MapaEventos } from '../app/eventos.js';
 import { hookPreTool } from './hook.js';
 import { modoInterativo } from './interativo.js';
+import { diagnosticar } from '../app/diagnostico.js';
+import { loadConfig } from '../infra/config/load.js';
 import { instalarAutostart, removerAutostart, statusAutostart } from '../infra/platform/autostart.js';
 import { rodarServidorMcp } from '../mcp/servidor.js';
 import { contextoSessao } from '../mcp/sessao.js';
@@ -30,12 +33,13 @@ programa
   .name('ybyra')
   .enablePositionalOptions()
   .description('Roteador local de tarefas: um agente dedicado por tarefa, cada um em sua branch e worktree.')
-  .version('0.4.0')
+  .version('0.5.0')
   .argument('[pedido...]', 'pedido em linguagem natural')
   .option('-e, --executor <nome>', 'força o executor desta tarefa (claude-cli | sdk | nativo)')
   .option('-C, --dir <dir>', 'diretório do repositório (padrão: diretório atual)')
   .option('-w, --esperar', 'acompanha a tarefa até terminar, respondendo confirmações aqui')
-  .action(async (partes: string[], opts: { executor?: string; dir?: string; esperar?: boolean }) => {
+  .option('-n, --nova', 'cria tarefa nova mesmo que pareça repetir uma aberta')
+  .action(async (partes: string[], opts: { executor?: string; dir?: string; esperar?: boolean; nova?: boolean }) => {
     const pedido = partes.join(' ').trim();
     if (!pedido) {
       await comDaemon((c) => modoInterativo({ cliente: c, cwd: path.resolve(opts.dir ?? process.cwd()) }));
@@ -46,7 +50,7 @@ programa
       s.start('Interpretando o pedido');
       let r: ResultadoMensagem;
       try {
-        r = await c.chamar<ResultadoMensagem>('mensagem', { texto: pedido, cwd: path.resolve(opts.dir ?? process.cwd()), ...(opts.executor ? { executor: opts.executor } : {}) });
+        r = await c.chamar<ResultadoMensagem>('mensagem', { texto: pedido, cwd: path.resolve(opts.dir ?? process.cwd()), ...(opts.executor ? { executor: opts.executor } : {}), ...(opts.nova ? { nova: true } : {}) });
       } finally {
         s.stop('Pedido interpretado');
       }
@@ -239,17 +243,57 @@ programa
 
 programa
   .command('custos')
-  .description('custos por dia e por modelo')
-  .action(() =>
+  .description('custos estimados de uso dos modelos')
+  .option('-p, --por <agrupamento>', 'dia | modelo | tarefa | integracao | papel (padrão: dia e modelo)')
+  .option('-d, --desde <data>', 'a partir de AAAA-MM-DD (ou "7d", "30d")')
+  .action((o: { por?: string; desde?: string }) =>
     comContexto(async (ctx) => {
-      const linhas = ctx.repos.uso.resumoPorDiaModelo();
+      const desde = dataDesde(o.desde);
+      if (!o.por) {
+        const linhas = ctx.repos.uso.resumoPorDiaModelo().filter((l) => !desde || l.dia >= desde);
+        if (!linhas.length) return console.log('Sem uso registrado.');
+        console.log(tabela(['dia', 'modelo', 'entrada', 'saída', 'custo'], linhas.map((l) => [
+          l.dia, l.modelo, String(l.entrada), String(l.saida), fmtCusto(l.custo),
+        ])));
+        return console.log(`total: ${fmtCusto(linhas.reduce((s, l) => s + l.custo, 0))}`);
+      }
+      const por = z.enum(['dia', 'modelo', 'tarefa', 'integracao', 'papel']).parse(o.por);
+      const linhas = ctx.repos.uso.relatorio(por, desde);
       if (!linhas.length) return console.log('Sem uso registrado.');
-      console.log(tabela(['dia', 'modelo', 'entrada', 'saída', 'custo'], linhas.map((l) => [
-        l.dia, l.modelo, String(l.entrada), String(l.saida), fmtCusto(l.custo),
+      console.log(tabela([por, 'chamadas', 'entrada', 'saída', 'custo'], linhas.map((l) => [
+        l.chave.slice(0, 60), String(l.chamadas), String(l.entrada), String(l.saida), fmtCusto(l.custo),
       ])));
       console.log(`total: ${fmtCusto(linhas.reduce((s, l) => s + l.custo, 0))}`);
     }),
   );
+
+/** "7d" → data de 7 dias atrás; AAAA-MM-DD passa direto. */
+function dataDesde(v?: string): string | undefined {
+  if (!v) return undefined;
+  const m = /^(\d+)d$/.exec(v);
+  if (m) return new Date(Date.now() - Number(m[1]) * 86_400_000).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error('use AAAA-MM-DD ou Nd (ex.: 7d)');
+  return v;
+}
+
+programa
+  .command('doctor')
+  .description('verifica o ambiente: versões, Claude Code, chaves, endpoint local e daemon')
+  .action(async () => {
+    const paths = appPaths();
+    const itens = await diagnosticar({
+      config: loadConfig(paths),
+      paths,
+      daemonRodando: async () => {
+        const c = await conectarDaemon(paths);
+        c?.fechar();
+        return !!c;
+      },
+    });
+    const marca = { ok: cor.verde('✓'), aviso: cor.amarelo('!'), erro: cor.vermelho('✗') };
+    for (const i of itens) console.log(`${marca[i.nivel]} ${i.nome.padEnd(18)} ${i.detalhe}`);
+    if (itens.some((i) => i.nivel === 'erro')) process.exitCode = 1;
+  });
 
 programa
   .command('caminhos')
