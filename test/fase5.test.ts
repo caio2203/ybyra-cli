@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -185,5 +188,70 @@ describe('doctor', () => {
     } finally {
       if (anterior !== undefined) process.env['ANTHROPIC_API_KEY'] = anterior;
     }
+  });
+
+  const porNome = (itens: Array<{ nome: string }>) => Object.fromEntries(itens.map((i) => [i.nome, i])) as Record<string, (typeof itens)[number] & { nivel: string; detalhe: string }>;
+  const cfgPadrao = ConfigSchema.parse({});
+  const novosPaths = () => appPaths({ YBYRA_HOME: tmpDir() });
+
+  it('claude-cli e git ausentes do PATH são erro', async () => {
+    const env = { PATH: tmpDir() };
+    const por = porNome(await diagnosticar({ config: cfgPadrao, paths: novosPaths(), env }));
+    expect(por['claude']!.nivel).toBe('erro');
+    expect(por['git']).toMatchObject({ nivel: 'erro', detalhe: 'não encontrado no PATH' });
+  });
+
+  it.skipIf(process.platform === 'win32')('claude falso no PATH: mostra a versão impressa', async () => {
+    const dir = tmpDir();
+    const falso = path.join(dir, 'claude');
+    fs.writeFileSync(falso, '#!/bin/sh\necho "9.9.9 (Claude Code)"\n');
+    fs.chmodSync(falso, 0o755);
+    const env = { ...process.env, PATH: [dir, process.env['PATH'] ?? ''].join(path.delimiter) };
+    const por = porNome(await diagnosticar({ config: cfgPadrao, paths: novosPaths(), env }));
+    expect(por['claude']).toMatchObject({ nivel: 'ok', detalhe: '9.9.9 (Claude Code)' });
+  });
+
+  it.skipIf(process.platform === 'win32')('secrets.toml: 0644 é erro, 0600 é ok', async () => {
+    const paths = novosPaths();
+    fs.mkdirSync(paths.config, { recursive: true });
+    const arq = path.join(paths.config, 'secrets.toml');
+    fs.writeFileSync(arq, '');
+    fs.chmodSync(arq, 0o644);
+    const env = { PATH: tmpDir() };
+    expect(porNome(await diagnosticar({ config: cfgPadrao, paths, env }))['secrets.toml']).toMatchObject({ nivel: 'erro', detalhe: expect.stringContaining('chmod 600') });
+    fs.chmodSync(arq, 0o600);
+    expect(porNome(await diagnosticar({ config: cfgPadrao, paths, env }))['secrets.toml']!.nivel).toBe('ok');
+  });
+
+  it('daemon: rodando é ok, parado é aviso, sem a opção não há item', async () => {
+    const base = { config: cfgPadrao, paths: novosPaths(), env: { PATH: tmpDir() } };
+    expect(porNome(await diagnosticar({ ...base, daemonRodando: async () => true }))['daemon']).toMatchObject({ nivel: 'ok', detalhe: 'rodando' });
+    expect(porNome(await diagnosticar({ ...base, daemonRodando: async () => false }))['daemon']!.nivel).toBe('aviso');
+    expect(porNome(await diagnosticar(base))['daemon']).toBeUndefined();
+  });
+
+  it('endpoint local em porta fechada é erro', async () => {
+    const srv = http.createServer();
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    const porta = (srv.address() as AddressInfo).port;
+    await new Promise((r) => srv.close(r));
+    const config = ConfigSchema.parse({
+      roteador: { provedor: 'openai-compat' },
+      executor: { padrao: 'nativo' },
+      openai_compat: { base_url: `http://127.0.0.1:${porta}/v1`, timeout_s: 1, tentativas: 0 },
+    });
+    const por = porNome(await diagnosticar({ config, paths: novosPaths(), env: { PATH: tmpDir() } }));
+    expect(por['endpoint local']).toMatchObject({ nivel: 'erro', detalhe: expect.stringContaining('indisponível') });
+  });
+
+  it('yy doctor sai com código 1 quando há erro (sem git no PATH)', () => {
+    const r = spawnSync(process.execPath, ['--import', 'tsx', path.join('src', 'cli', 'index.ts'), 'doctor'], {
+      cwd: path.join(import.meta.dirname, '..'),
+      env: { ...process.env, PATH: tmpDir(), YBYRA_HOME: tmpDir() },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    expect(r.stdout).toContain('não encontrado no PATH');
+    expect(r.status).toBe(1);
   });
 });
