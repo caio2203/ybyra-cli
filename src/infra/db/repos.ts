@@ -1,7 +1,7 @@
 import type { Db } from './db.js';
 import {
   podeTransitar, STATUS_ABERTOS,
-  type MensagemTarefa, type Papel, type StatusTarefa, type Tarefa, type TipoMensagem,
+  type Integracao, type MensagemTarefa, type Papel, type StatusTarefa, type Tarefa, type TipoMensagem,
 } from '../../domain/tipos.js';
 
 export type NovaTarefa = Pick<Tarefa, 'titulo' | 'complexidade' | 'modelo' | 'executor' | 'repo_dir'> &
@@ -137,12 +137,56 @@ export class UsoRepo {
   }
 }
 
+type IntegracaoAtualizavel = Partial<Omit<Integracao, 'id' | 'criado_em' | 'atualizado_em'>>;
+
+export class IntegracoesRepo {
+  constructor(private readonly db: Db) {}
+
+  criar(i: Pick<Integracao, 'repo_dir' | 'branch_integracao' | 'branch_base' | 'base_sha'> & { tarefas: number[] }): Integracao {
+    const { lastInsertRowid } = this.db.run(
+      `INSERT INTO integracoes (repo_dir, branch_integracao, branch_base, base_sha, tarefas_incluidas, status)
+       VALUES ($r, $bi, $bb, $sha, $t, 'em_andamento')`,
+      { $r: i.repo_dir, $bi: i.branch_integracao, $bb: i.branch_base, $sha: i.base_sha, $t: JSON.stringify(i.tarefas) },
+    );
+    return this.obter(lastInsertRowid)!;
+  }
+
+  obter(id: number): Integracao | undefined {
+    return this.db.get<Integracao>('SELECT * FROM integracoes WHERE id = $id', { $id: id });
+  }
+
+  listar(filtro: { status?: string[]; repoDir?: string } = {}): Integracao[] {
+    const conds: string[] = [];
+    const params: Record<string, string> = {};
+    if (filtro.status?.length) {
+      conds.push(`status IN (${filtro.status.map((_, i) => `$s${i}`).join(',')})`);
+      filtro.status.forEach((s, i) => (params[`$s${i}`] = s));
+    }
+    if (filtro.repoDir) {
+      conds.push('repo_dir = $repo');
+      params['$repo'] = filtro.repoDir;
+    }
+    return this.db.all<Integracao>(`SELECT * FROM integracoes ${conds.length ? `WHERE ${conds.join(' AND ')}` : ''} ORDER BY id`, params);
+  }
+
+  atualizar(id: number, campos: IntegracaoAtualizavel): Integracao {
+    const chaves = Object.keys(campos).filter((k) => (campos as Record<string, unknown>)[k] !== undefined);
+    if (chaves.length) {
+      const params: Record<string, string | number | null> = { $id: id };
+      for (const k of chaves) params[`$${k}`] = (campos as Record<string, string | number | null>)[k] ?? null;
+      this.db.run(`UPDATE integracoes SET ${chaves.map((k) => `${k} = $${k}`).join(', ')}, atualizado_em = ${AGORA} WHERE id = $id`, params);
+    }
+    return this.obter(id)!;
+  }
+}
+
 export interface Repos {
   tarefas: TarefasRepo;
   mensagens: MensagensRepo;
   uso: UsoRepo;
+  integracoes: IntegracoesRepo;
 }
 
 export function criarRepos(db: Db): Repos {
-  return { tarefas: new TarefasRepo(db), mensagens: new MensagensRepo(db), uso: new UsoRepo(db) };
+  return { tarefas: new TarefasRepo(db), mensagens: new MensagensRepo(db), uso: new UsoRepo(db), integracoes: new IntegracoesRepo(db) };
 }

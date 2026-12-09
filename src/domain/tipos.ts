@@ -69,3 +69,31 @@ const TRANSICOES: Record<StatusTarefa, StatusTarefa[]> = {
 export function podeTransitar(de: StatusTarefa, para: StatusTarefa): boolean {
   return de === para || TRANSICOES[de].includes(para);
 }
+
+export const STATUS_INTEGRACAO = ['em_andamento', 'aguardando_aprovacao', 'aprovada', 'falhou', 'descartada'] as const;
+export type StatusIntegracao = (typeof STATUS_INTEGRACAO)[number];
+
+export interface Integracao {
+  id: number;
+  repo_dir: string;
+  branch_integracao: string;
+  branch_base: string;
+  worktree_dir: string | null;
+  /** JSON: number[] (ordem de integração). */
+  tarefas_incluidas: string;
+  /** JSON: ConflitoRegistrado[]. */
+  conflitos: string;
+  /** JSON: AjusteRegistrado[]. */
+  ajustes: string;
+  /** JSON: ResultadoVerificacao. */
+  resultado_testes: string | null;
+  status: StatusIntegracao;
+  commit_final: string | null;
+  base_sha: string | null;
+  /** JSON: AnaliseIntegracao. */
+  analise: string | null;
+  resumo: string | null;
+  culpado: string | null;
+  criado_em: string;
+  atualizado_em: string;
+}

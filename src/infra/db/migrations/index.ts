@@ -83,4 +83,15 @@ ALTER TABLE tasks ADD COLUMN na_fila INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX tasks_fila ON tasks(status, na_fila);
 `,
   },
+  {
+    versao: 3,
+    nome: 'integracao_detalhes',
+    sql: `
+ALTER TABLE integracoes ADD COLUMN base_sha TEXT;
+ALTER TABLE integracoes ADD COLUMN analise TEXT;
+ALTER TABLE integracoes ADD COLUMN resumo TEXT;
+ALTER TABLE integracoes ADD COLUMN culpado TEXT;
+CREATE INDEX integracoes_status ON integracoes(status);
+`,
+  },
 ];
