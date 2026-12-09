@@ -1,0 +1,20 @@
+#!/bin/sh
+# Rejeita mensagens de commit com rastros de atribuição automática.
+# Mesma regra de src/git/commitPolicy.ts. Compatível com sh (Linux) e Git Bash (Windows).
+msg_file="$1"
+# Ignora linhas de comentário e normaliza CRLF.
+conteudo=$(grep -v '^#' "$msg_file" | tr -d '\r')
+
+falha() {
+  echo "commit-msg: mensagem rejeitada: $1" >&2
+  exit 1
+}
+
+echo "$conteudo" | grep -qiE 'co-authored-by|generated with|claude|anthropic' && falha "termo de atribuição proibido"
+echo "$conteudo" | grep -qE '(^|[^[:alnum:]])AI([^[:alnum:]]|$)' && falha "termo 'AI' proibido"
+echo "$conteudo" | grep -qiE 'claude\.(ai|com)' && falha "link proibido"
+# Emoji de robô (U+1F916), em UTF-8: F0 9F A4 96
+printf '%s' "$conteudo" | LC_ALL=C grep -q "$(printf '\360\237\244\226')" && falha "emoji proibido"
+# Trailers de atribuição genéricos (Xxx-By: / Assisted-by:)
+echo "$conteudo" | grep -qiE '^(co-authored|assisted|generated)-by:' && falha "trailer de atribuição proibido"
+exit 0
