@@ -7,10 +7,16 @@ tarefa**, cada um em sua própria branch (`rt/<id>-<slug>`) e `git worktree`.
 ```sh
 yy "cria um endpoint de health check"     # nova tarefa → rt/1-cria-endpoint-de-health-check
 yy "na verdade, verifica também o banco"  # complemento da tarefa aberta (sem novo agente)
-yy ls                                     # tarefas abertas
+yy ls                                     # tarefas abertas (rodam em paralelo no daemon)
+yy logs 1 -f                              # acompanha o agente e responde confirmações
 yy show 1 · yy diff 1 · yy brief 1        # detalhes, diff contra a base, brief técnico
-yy cancel 1 · yy continuar 1 · yy custos
+yy continuar 1 "texto" · yy cancel 1      # complemento / cancelamento
+yy confirmar                              # confirmações pendentes de comandos perigosos
+yy custos · yy daemon status|stop
 ```
+
+Os agentes rodam num daemon local (`ybyra daemon`), que sobe sozinho na primeira chamada.
+O limite de tarefas simultâneas vem de `execucao.max_paralelo` (padrão 3); o excedente espera na fila.
 
 ## Requisitos
 - Node.js ≥ 22.13 e git ≥ 2.38

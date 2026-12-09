@@ -61,3 +61,24 @@ Formato: contexto · decisão · alternativas · motivo.
 
 ## D-012 — Preços padrão
 - **Decisão:** a tabela vem no `config.toml` e no schema (USD/MTok): Haiku 5.5 0,10/0,50; Sonnet 5.5 2/10; Opus 5.5 4/20. Os executores Claude informam o custo real, que tem prioridade sobre a tabela.
+
+## D-013 — Daemon como único executor (fase 2)
+- **Decisão:** só o `ybyra daemon` roda agentes. A CLI é cliente: escritas (mensagem, complementar, cancelar, confirmar) passam pelo daemon, que sobe sozinho em segundo plano; leituras (`ls`, `show`, `diff`, `custos`, `logs`) vão direto ao SQLite (WAL) e funcionam com o daemon parado.
+- **Alternativas:** a CLI executar de forma síncrona (fase 1); vários processos executores com lock.
+- **Motivo:** um ponto único de agendamento, cancelamento e confirmação. O controle por pid da fase 1 foi removido.
+
+## D-014 — RPC local com token
+- **Decisão:** JSON em linhas sobre socket Unix (`state/ybyra.sock`, 600) ou named pipe (`\\.\pipe\ybyra-<hash do diretório de estado>`). Fallback: `127.0.0.1` em porta aleatória, nunca `0.0.0.0`. Toda requisição leva o token de `state/daemon.json` (600). O protocolo é versionado (`VERSAO_PROTOCOLO`), e os eventos são transmitidos pelo método `assinar`.
+- **Alternativas:** HTTP local, gRPC.
+- **Motivo:** nativo do Node, sem dependências. O token cobre o fallback TCP, que qualquer usuário local alcançaria.
+
+## D-015 — Fila e complementos
+- **Decisão:** coluna `na_fila` (migração 002). `pendente` com `na_fila = 1` espera vaga; `pendente` com `na_fila = 0` espera o desenvolvedor (pergunta do agente). Um complemento para tarefa `ativa` é entregue quando a etapa atual termina, retomando a mesma sessão do agente; para tarefa pronta ou que falhou, ela volta à fila.
+- **Alternativas:** injetar mensagens no processo do agente em execução (`--input-format stream-json`).
+- **Motivo:** funciona igual nos três executores e não depende de recursos de streaming de entrada.
+
+## D-016 — Recuperação e desligamento
+- **Decisão:** ao iniciar, uma tarefa `ativa` com sessão do agente volta para a fila com uma instrução para verificar o worktree e continuar; sem sessão, vira `falhou`. Ao desligar, o daemon interrompe os agentes e devolve as tarefas para a fila.
+
+## D-017 — Confirmações no daemon
+- **Decisão:** as confirmações ficam pendentes no daemon (prazo de 15 min, depois nega) e geram notificação. Qualquer cliente responde: `yy confirmar`, `yy ... -w` / `yy logs -f` no terminal, ou a sessão do Claude Code via MCP (fase 2.5).
