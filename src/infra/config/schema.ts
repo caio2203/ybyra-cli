@@ -41,6 +41,8 @@ export const ConfigSchema = z.object({
     })
     .prefault({}),
   merge: z.object({ auto: z.boolean().default(false) }).prefault({}),
+  /** Integração com sessões do Claude Code (plugin). */
+  claude_code: z.object({ delegar_por_padrao: z.boolean().default(true) }).prefault({}),
   execucao: z.object({ max_paralelo: z.number().int().positive().default(3) }).prefault({}),
   /** Preços em USD por milhão de tokens. */
   precos: z.record(z.string(), Preco).default({

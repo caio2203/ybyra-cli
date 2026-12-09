@@ -1,6 +1,6 @@
 {
   "name": "ybyra-cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Roteador local de tarefas: um agente dedicado por tarefa, cada um em sua branch e worktree.",
   "type": "module",
   "license": "MIT",
@@ -14,7 +14,13 @@
   "files": [
     "dist",
     "config",
-    "src/prompts"
+    "src/prompts",
+    "plugin",
+    ".claude-plugin",
+    ".mcp.json",
+    "hooks",
+    "skills",
+    "commands"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -22,12 +28,13 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "audit:commits": "node scripts/auditar-commits.mjs",
-    "prepare": "git config core.hooksPath .githooks || true"
+    "prepare": "tsc -p tsconfig.build.json && node scripts/hooks-git.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.337",
     "@anthropic-ai/sdk": "^1.18.0",
     "@clack/prompts": "^1.9.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "commander": "^14.0.3",
     "pino": "^10.4.0",
     "smol-toml": "^1.9.1",
@@ -38,5 +45,16 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "keywords": [
+    "claude-code-plugin",
+    "mcp",
+    "agentes",
+    "git-worktree",
+    "cli"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/caio2203/ybyra-cli.git"
   }
 }

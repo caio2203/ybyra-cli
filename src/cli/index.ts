@@ -9,6 +9,8 @@ import { LogTarefas, type LinhaLog } from '../app/logTarefas.js';
 import type { ConfirmacaoPendente } from '../app/confirmacoes.js';
 import type { MapaEventos } from '../app/eventos.js';
 import { hookPreTool } from './hook.js';
+import { rodarServidorMcp } from '../mcp/servidor.js';
+import { contextoSessao } from '../mcp/sessao.js';
 import { git } from '../infra/git/git.js';
 import { appPaths } from '../infra/platform/paths.js';
 import { garantirDaemon, conectarDaemon } from '../daemon/cliente.js';
@@ -22,7 +24,7 @@ const programa = new Command();
 programa
   .name('ybyra')
   .description('Roteador local de tarefas: um agente dedicado por tarefa, cada um em sua branch e worktree.')
-  .version('0.2.0')
+  .version('0.3.0')
   .argument('[pedido...]', 'pedido em linguagem natural')
   .option('-e, --executor <nome>', 'força o executor desta tarefa (claude-cli | sdk | nativo)')
   .option('-C, --dir <dir>', 'diretório do repositório (padrão: diretório atual)')
@@ -200,9 +202,29 @@ daemon.command('status').description('estado do daemon').action(async () => {
   console.log(`daemon rodando · pid ${r.pid} · ${e?.endereco.tipo} · desde ${e?.iniciadoEm} · em execução: ${r.emExecucao.map((i) => `#${i}`).join(', ') || 'nenhuma'}`);
 });
 
+programa
+  .command('mcp')
+  .description('servidor MCP (stdio) para sessões do Claude Code')
+  .action(async () => {
+    await rodarServidorMcp({ paths: appPaths(), dirProjeto: process.env['CLAUDE_PROJECT_DIR'] ?? process.cwd() });
+  });
+
 const hook = programa.command('hook', { hidden: true });
 hook.command('pre-tool').action(async () => {
   process.stdout.write((await hookPreTool(await lerStdin())) + '\n');
+});
+hook.command('session-start').action(async () => {
+  // Nunca quebra a sessão do Claude Code: sem contexto em caso de erro.
+  try {
+    const ev = JSON.parse((await lerStdin()) || '{}') as { cwd?: string };
+    const dir = process.env['CLAUDE_PROJECT_DIR'] ?? ev.cwd ?? process.cwd();
+    await comContexto(async (ctx) => {
+      const texto = await contextoSessao(ctx, dir);
+      if (texto) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: texto } }) + '\n');
+    });
+  } catch {
+    /* silencioso */
+  }
 });
 
 /* ------------------------------------------------------------------ */

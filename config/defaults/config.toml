@@ -31,6 +31,10 @@ manter_branches = false
 [merge]
 auto = false
 
+[claude_code]
+# Com o plugin instalado, a sessão do Claude Code delega pedidos de implementação ao ybyra.
+delegar_por_padrao = true
+
 [execucao]
 max_paralelo = 3
 
