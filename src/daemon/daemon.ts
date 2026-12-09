@@ -70,6 +70,7 @@ export async function iniciarDaemon(ctx: Contexto, o: { aoParar?: () => void } =
   const logsIntegracao = new LogTarefas(path.join(ctx.paths.state, 'integracoes'));
   ctx.bus.on('integracao.status', (d) => logsIntegracao.escrever(d.integracaoId, 'status', `${d.status}${d.etapa ? `: ${d.etapa}` : ''}${d.motivo ? ` (${d.motivo})` : ''}`));
   ctx.bus.on('integracao.evento', (d) => logsIntegracao.escrever(d.integracaoId, d.evento.tipo, d.evento.conteudo));
+  let preparando = false;
   const integracoesAtivas = new Map<number, { controle: AbortController; promessa: Promise<unknown> }>();
   const devolver = (taskId: number, texto: string) => {
     ctx.repos.mensagens.adicionar(taskId, 'complemento', texto, false);
@@ -184,7 +185,15 @@ export async function iniciarDaemon(ctx: Contexto, o: { aoParar?: () => void } =
     /** Cria a integração (análise + branch + worktree) e a executa em segundo plano. */
     integrar: async (p) => {
       const { taskIds, cwd } = z.object({ taskIds: z.array(Id).optional(), cwd: z.string().optional() }).parse(p);
-      const i = await prepararIntegracao(ctx, { taskIds, cwd });
+      // A checagem "já existe integração aberta" e a gravação têm segundos de análise no meio: um pedido por vez.
+      if (preparando) throw new Error('Outra integração está sendo preparada; tente de novo em alguns segundos.');
+      preparando = true;
+      let i: Integracao;
+      try {
+        i = await prepararIntegracao(ctx, { taskIds, cwd });
+      } finally {
+        preparando = false;
+      }
       const controle = new AbortController();
       const promessa = executarIntegracao(ctx, i.id, { confirmar: confirmacoes.pedir, devolver, signal: controle.signal })
         .catch((e: Error) => ctx.log.error({ integracaoId: i.id, erro: e.message }, 'falha na integração'))

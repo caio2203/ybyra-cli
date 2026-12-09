@@ -123,10 +123,20 @@ export async function prepararIntegracao(ctx: Contexto, o: { taskIds?: number[] 
 
   const integ = ctx.repos.integracoes.criar({ repo_dir: repo, branch_integracao: nome, branch_base: base, base_sha: baseSha, tarefas: ordem });
   const wt = path.join(path.dirname(dirWorktree(ctx.paths.worktrees, repo, 0)), `int-${integ.id}`);
-  fs.mkdirSync(path.dirname(wt), { recursive: true });
-  await git(repo, ['worktree', 'add', '-b', nome, wt, baseSha]);
-  for (const t of tarefas) mudarStatus(ctx, t.id, 'em_integracao', `integração #${integ.id}`);
-  const i = ctx.repos.integracoes.atualizar(integ.id, { worktree_dir: wt, analise: JSON.stringify(analise) });
+  let i: Integracao;
+  try {
+    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    await git(repo, ['worktree', 'add', '-b', nome, wt, baseSha]);
+    for (const t of tarefas) mudarStatus(ctx, t.id, 'em_integracao', `integração #${integ.id}`);
+    i = ctx.repos.integracoes.atualizar(integ.id, { worktree_dir: wt, analise: JSON.stringify(analise) });
+  } catch (e) {
+    // Sem isto a integração ficaria em_andamento para sempre e bloquearia o repositório.
+    for (const t of tarefas) if (ctx.repos.tarefas.obter(t.id)?.status === 'em_integracao') mudarStatus(ctx, t.id, 'aguardando_merge', 'preparação falhou');
+    if (fs.existsSync(wt)) await removerWorktree(repo, wt, nome).catch(() => undefined);
+    else await git(repo, ['branch', '-D', nome], { permitirFalha: true });
+    mudarStatusIntegracao(ctx, integ.id, 'falhou', { resumo: `preparação falhou: ${(e as Error).message}` });
+    throw e;
+  }
   ctx.bus.emitir('integracao.status', { integracaoId: i.id, status: 'em_andamento', etapa: 'análise concluída' });
   return i;
 }

@@ -9,6 +9,9 @@ import {
   type ConflitoRegistrado, type AjusteRegistrado,
 } from '../src/app/integracao/integrar.js';
 import type { Contexto } from '../src/app/contexto.js';
+import { dirWorktree } from '../src/infra/git/repo.js';
+import { iniciarDaemon } from '../src/daemon/daemon.js';
+import { conectarDaemon } from '../src/daemon/cliente.js';
 import type { ExecucaoAgente } from '../src/ports/executor.js';
 import type { ResumoAgente } from '../src/ports/executor.js';
 
@@ -215,5 +218,31 @@ describe('integração (fase 3)', () => {
     const { ctx, repo, integrar } = await cenario([(e) => escrever(e.worktreeDir, { 'x.txt': 'x\n' })]);
     await integrar();
     await expect(prepararIntegracao(ctx, { cwd: repo })).rejects.toThrow(/Nenhuma tarefa pronta|Já existe/);
+  });
+
+  it('falha na preparação não deixa o repositório bloqueado', async () => {
+    const { repo, ctx, integrar } = await cenario([(e) => escrever(e.worktreeDir, { 'x.txt': 'x\n' })]);
+    const raiz = ctx.repos.tarefas.obter(1)!.repo_dir;
+    escrever(path.join(path.dirname(dirWorktree(ctx.paths.worktrees, raiz, 0)), 'int-1'), { 'lixo.txt': 'sobrou de outra execução' });
+    await expect(integrar()).rejects.toThrow();
+    expect(ctx.repos.integracoes.obter(1)).toMatchObject({ status: 'falhou' });
+    expect(status(ctx, 1)).toBe('aguardando_merge');
+    expect(g(repo, 'branch', '--list', 'rt/integracao-*')).toBe('');
+    expect((await integrar()).status).toBe('aguardando_aprovacao');
+  });
+
+  it('dois pedidos de integração ao mesmo tempo: um passa, o outro é recusado sem travar nada', async () => {
+    const { repo, ctx } = await cenario([(e) => escrever(e.worktreeDir, { 'x.txt': 'x\n' })]);
+    const d = await iniciarDaemon(ctx);
+    try {
+      const c = (await conectarDaemon(ctx.paths))!;
+      const r = await Promise.allSettled([c.chamar('integrar', { cwd: repo }), c.chamar('integrar', { cwd: repo })]);
+      expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+      await d.integracoesOciosas();
+      expect(ctx.repos.integracoes.listar().map((i) => i.status)).toEqual(['aguardando_aprovacao']);
+      c.fechar();
+    } finally {
+      await d.parar();
+    }
   });
 });
