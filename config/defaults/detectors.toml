@@ -1,0 +1,134 @@
+# Detectores de stack. Editável sem recompilar: copie para o diretório de config do ybyra
+# (detectors.toml lá substitui este). Ordem = prioridade quando vários casam.
+# Campos: nome, linguagem, arquivos (nomes exatos ou globs simples *.ext), build, test, lint, ignorar.
+# [[detector.variante]] troca comandos quando um arquivo extra existe (ex.: lockfile).
+
+[[detector]]
+nome = "go"
+linguagem = "Go"
+arquivos = ["go.mod"]
+build = "go build ./..."
+test = "go test ./..."
+lint = "go vet ./..."
+ignorar = ["vendor"]
+
+[[detector]]
+nome = "rust"
+linguagem = "Rust"
+arquivos = ["Cargo.toml"]
+build = "cargo build"
+test = "cargo test"
+lint = "cargo clippy -- -D warnings"
+ignorar = ["target"]
+
+[[detector]]
+nome = "node"
+linguagem = "JavaScript/TypeScript"
+arquivos = ["package.json"]
+build = "npm run build --if-present"
+test = "npm test"
+lint = "npm run lint --if-present"
+ignorar = ["node_modules", "dist", "build", "coverage"]
+  [[detector.variante]]
+  quando = "pnpm-lock.yaml"
+  build = "pnpm run --if-present build"
+  test = "pnpm test"
+  lint = "pnpm run --if-present lint"
+  [[detector.variante]]
+  quando = "yarn.lock"
+  build = "yarn run build"
+  test = "yarn test"
+  lint = "yarn run lint"
+  [[detector.variante]]
+  quando = "bun.lock"
+  build = "bun run build"
+  test = "bun test"
+  lint = "bun run lint"
+
+[[detector]]
+nome = "java-maven"
+linguagem = "Java"
+arquivos = ["pom.xml"]
+build = "mvn -q -DskipTests package"
+test = "mvn -q test"
+lint = ""
+ignorar = ["target"]
+  [[detector.variante]]
+  quando = "mvnw"
+  build = "./mvnw -q -DskipTests package"
+  test = "./mvnw -q test"
+
+[[detector]]
+nome = "java-gradle"
+linguagem = "Java/Kotlin"
+arquivos = ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"]
+build = "gradle build -x test"
+test = "gradle test"
+lint = ""
+ignorar = ["build", ".gradle"]
+  [[detector.variante]]
+  quando = "gradlew"
+  build = "./gradlew build -x test"
+  test = "./gradlew test"
+
+[[detector]]
+nome = "python"
+linguagem = "Python"
+arquivos = ["pyproject.toml", "setup.py", "requirements.txt", "Pipfile"]
+build = ""
+test = "python -m pytest"
+lint = "ruff check ."
+ignorar = [".venv", "venv", "__pycache__", ".pytest_cache"]
+  [[detector.variante]]
+  quando = "uv.lock"
+  test = "uv run pytest"
+  lint = "uv run ruff check ."
+  [[detector.variante]]
+  quando = "poetry.lock"
+  test = "poetry run pytest"
+  lint = "poetry run ruff check ."
+
+[[detector]]
+nome = "dotnet"
+linguagem = "C#/.NET"
+arquivos = ["*.csproj", "*.sln", "*.fsproj"]
+build = "dotnet build"
+test = "dotnet test"
+lint = "dotnet format --verify-no-changes"
+ignorar = ["bin", "obj"]
+
+[[detector]]
+nome = "php"
+linguagem = "PHP"
+arquivos = ["composer.json"]
+build = ""
+test = "composer test"
+lint = ""
+ignorar = ["vendor"]
+
+[[detector]]
+nome = "ruby"
+linguagem = "Ruby"
+arquivos = ["Gemfile"]
+build = ""
+test = "bundle exec rake test"
+lint = "bundle exec rubocop"
+ignorar = ["vendor", ".bundle"]
+
+[[detector]]
+nome = "cmake"
+linguagem = "C/C++"
+arquivos = ["CMakeLists.txt"]
+build = "cmake -S . -B build && cmake --build build"
+test = "ctest --test-dir build"
+lint = ""
+ignorar = ["build"]
+
+[[detector]]
+nome = "make"
+linguagem = "Make"
+arquivos = ["Makefile", "makefile", "GNUmakefile"]
+build = "make"
+test = "make test"
+lint = ""
+ignorar = []
