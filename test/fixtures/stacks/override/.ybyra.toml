@@ -1,0 +1,10 @@
+stack = "go-custom"
+ignorar = ["tmp"]
+permitidos = ["make gen"]
+
+[comandos]
+test = "make test"
+lint = "golangci-lint run"
+
+[comandos.windows]
+test = "go test ./... -count=1"
