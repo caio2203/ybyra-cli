@@ -17,14 +17,15 @@ import { garantirDaemon, conectarDaemon } from '../daemon/cliente.js';
 import { iniciarDaemon } from '../daemon/daemon.js';
 import { lerEstado } from '../daemon/estado.js';
 import type { ClienteRpc } from '../infra/rpc.js';
-import type { Tarefa } from '../domain/tipos.js';
+import type { Integracao, Tarefa } from '../domain/tipos.js';
 import { lerStdin, fmtCusto, tabela, cor } from './saida.js';
 
 const programa = new Command();
 programa
   .name('ybyra')
+  .enablePositionalOptions()
   .description('Roteador local de tarefas: um agente dedicado por tarefa, cada um em sua branch e worktree.')
-  .version('0.3.0')
+  .version('0.4.0')
   .argument('[pedido...]', 'pedido em linguagem natural')
   .option('-e, --executor <nome>', 'força o executor desta tarefa (claude-cli | sdk | nativo)')
   .option('-C, --dir <dir>', 'diretório do repositório (padrão: diretório atual)')
@@ -154,6 +155,85 @@ programa
   );
 
 programa
+  .command('integrar [ids...]')
+  .description('integra tarefas prontas numa branch de integração (análise, merges, ajustes e testes)')
+  .option('-p, --prontas', 'todas as tarefas prontas do repositório atual (padrão sem ids)')
+  .option('-w, --esperar', 'acompanha até terminar e mostra o resumo')
+  .action((ids: string[], o: { prontas?: boolean; esperar?: boolean }) =>
+    comDaemon(async (c) => {
+      const r = await c.chamar<{ integracao: Integracao; analise: string }>('integrar', {
+        ...(ids.length && !o.prontas ? { taskIds: ids.map(num) } : {}),
+        cwd: process.cwd(),
+      });
+      console.log(`${cor.verde('✓')} Integração #${r.integracao.id} iniciada em ${cor.negrito(r.integracao.branch_integracao)}\n`);
+      console.log(r.analise);
+      if (o.esperar) await acompanharIntegracao(c, r.integracao.id);
+      else console.log(cor.fraco(`\nacompanhe: yy integracao ${r.integracao.id} -f · aprove: yy aprovar ${r.integracao.id}`));
+    }),
+  );
+
+programa
+  .command('integracao [id]')
+  .description('mostra o resumo e os eventos de uma integração')
+  .option('-f, --seguir', 'acompanha até terminar')
+  .action((id: string | undefined, o: { seguir?: boolean }) =>
+    comDaemon(async (c) => {
+      const r = await c.chamar<{ integracao: Integracao; logs: LinhaLog[] }>('obter_integracao', id ? { id: num(id) } : {});
+      for (const l of r.logs) mostrarLinha(l);
+      if (o.seguir && r.integracao.status === 'em_andamento') await acompanharIntegracao(c, r.integracao.id);
+      else mostrarIntegracao(r.integracao);
+    }),
+  );
+
+programa
+  .command('integracoes')
+  .description('lista as integrações')
+  .option('-a, --todas', 'inclui aprovadas e descartadas')
+  .action((o: { todas?: boolean }) =>
+    comContexto(async (ctx) => {
+      const is = ctx.repos.integracoes.listar(o.todas ? {} : { status: ['em_andamento', 'aguardando_aprovacao', 'falhou'] });
+      if (!is.length) return console.log('Nenhuma integração.');
+      console.log(tabela(['#', 'status', 'branch', 'tarefas', 'culpado'], is.map((i) => [
+        String(i.id), corStatusIntegracao(i.status), i.branch_integracao, (JSON.parse(i.tarefas_incluidas) as number[]).map((t) => `#${t}`).join(' '), i.culpado ?? '',
+      ])));
+    }),
+  );
+
+programa
+  .command('aprovar [id]')
+  .description('aprova a integração: avança a branch base por fast-forward e limpa as branches')
+  .option('-s, --sim', 'não pede confirmação')
+  .action((id: string | undefined, o: { sim?: boolean }) =>
+    comDaemon(async (c) => {
+      const { integracao: i } = await c.chamar<{ integracao: Integracao }>('obter_integracao', id ? { id: num(id) } : {});
+      if (i.status !== 'aguardando_aprovacao') throw new Error(`Integração #${i.id} está ${i.status}`);
+      if (i.resumo) console.log(i.resumo + '\n');
+      if (!o.sim) {
+        if (!process.stdin.isTTY) throw new Error('confirme com --sim fora de um terminal interativo');
+        const ok = await p.confirm({ message: `Integrar ${i.branch_integracao} em ${i.branch_base}?`, initialValue: false });
+        if (ok !== true) return console.log('Nada foi alterado.');
+      }
+      const ap = await c.chamar<Integracao>('aprovar', { id: i.id });
+      console.log(`${cor.verde('✓')} ${ap.branch_base} avançou para ${ap.commit_final?.slice(0, 8)} (integração #${ap.id}).`);
+    }),
+  );
+
+programa
+  .command('descartar <id>')
+  .description('descarta uma integração (as tarefas voltam a aguardar merge) ou, com --tarefa, remove worktree e branch de uma tarefa encerrada')
+  .option('-t, --tarefa', 'o id é de uma tarefa')
+  .action((id: string, o: { tarefa?: boolean }) =>
+    comDaemon(async (c) => {
+      if (o.tarefa) {
+        const t = await c.chamar<Tarefa>('descartar_tarefa', { taskId: num(id) });
+        return console.log(`Worktree e branch da tarefa #${t.id} removidos.`);
+      }
+      const i = await c.chamar<Integracao>('descartar', { id: num(id) });
+      console.log(`Integração #${i.id} descartada; ${i.branch_base} não foi alterada.`);
+    }),
+  );
+
+programa
   .command('custos')
   .description('custos por dia e por modelo')
   .action(() =>
@@ -263,6 +343,7 @@ function mostrarResultado(r: ResultadoMensagem): number | undefined {
       return;
     case 'integrar':
       console.log(r.mensagem);
+      if (r.integracaoId) console.log(cor.fraco(`acompanhe: yy integracao ${r.integracaoId} -f`));
       return;
     case 'status':
       if (!r.tarefas.length) console.log('Nenhuma tarefa aberta.');
@@ -322,6 +403,54 @@ async function acompanhar(c: ClienteRpc, id: number): Promise<void> {
       }
     })();
   });
+}
+
+async function acompanharIntegracao(c: ClienteRpc, id: number): Promise<void> {
+  await new Promise<void>((resolve) => {
+    let fila = Promise.resolve();
+    const off = c.aoEvento((nome, dados) => {
+      fila = fila.then(async () => {
+        if (nome === 'integracao.evento') {
+          const d = dados as MapaEventos['integracao.evento'];
+          mostrarLinha({ em: new Date().toISOString(), tipo: d.evento.tipo, texto: d.evento.conteudo });
+        } else if (nome === 'confirmacao.pedida') {
+          await perguntarConfirmacao(c, dados as ConfirmacaoPendente);
+        } else if (nome === 'integracao.status') {
+          const d = dados as MapaEventos['integracao.status'];
+          mostrarLinha({ em: new Date().toISOString(), tipo: 'status', texto: `${d.status}${d.etapa ? `: ${d.etapa}` : ''}` });
+          if (d.status !== 'em_andamento') {
+            off();
+            const { integracao } = await c.chamar<{ integracao: Integracao }>('obter_integracao', { id });
+            mostrarIntegracao(integracao);
+            resolve();
+          }
+        }
+      });
+    });
+    c.aoFechar(() => resolve());
+    void (async () => {
+      await c.chamar('assinar', {});
+      const { integracao } = await c.chamar<{ integracao: Integracao }>('obter_integracao', { id });
+      if (integracao.status !== 'em_andamento') {
+        off();
+        mostrarIntegracao(integracao);
+        resolve();
+      }
+    })();
+  });
+}
+
+function mostrarIntegracao(i: Integracao): void {
+  console.log(`\n[${corStatusIntegracao(i.status)}]`);
+  if (i.resumo) console.log(i.resumo);
+  if (i.status === 'aguardando_aprovacao') console.log(cor.fraco(`\naprove com: yy aprovar ${i.id} · descarte com: yy descartar ${i.id}`));
+}
+
+function corStatusIntegracao(s: string): string {
+  if (s === 'aprovada') return cor.verde(s);
+  if (s === 'aguardando_aprovacao') return cor.ciano(s);
+  if (s === 'falhou') return cor.vermelho(s);
+  return cor.amarelo(s);
 }
 
 function resumoFinal(t: Tarefa): void {
