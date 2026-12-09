@@ -101,3 +101,38 @@ Formato: contexto · decisão · alternativas · motivo.
 - **Decisão:** `.mcp.json` e o hook chamam `node plugin/ybyra.mjs`, um lançador sem dependências. Ele procura, nesta ordem: `YBYRA_BIN`, `dist/` no plugin e a instalação global do npm (no Windows, resolve o shim `.cmd` para o `.js`). Até a publicação no npm, a instalação é `npm install -g github:caio2203/ybyra-cli`; o script `prepare` compila o projeto.
 - **Alternativas:** `npx -y ybyra-cli` (exige o npm publicado e `cmd /c` no Windows); versionar o `dist/`.
 - **Motivo:** funciona hoje, nos dois sistemas, sem artefatos compilados no git.
+
+## D-021 — Integração em duas etapas (fase 3)
+- **Decisão:**
+  - `prepararIntegracao` analisa sem tocar em nenhum diretório de trabalho. Faz o diff de cada branch contra a base, uma simulação *acumulada* com `git merge-tree --write-tree` (commits sintéticos via `commit-tree`, sem refs), as heurísticas de conflito lógico e a detecção de base avançada. Depois cria `rt/integracao-<data>` em worktree próprio.
+  - `executarIntegracao` faz os merges `--no-ff`, a resolução, os ajustes, a verificação e a localização do culpado.
+- **Motivo:** a análise prévia é barata e determinística. A IA entra apenas onde há conflito real.
+
+## D-022 — Conflitos lógicos por heurística + revisão
+- **Decisão:** heurísticas determinísticas sobre os diffs:
+  - mesma função/símbolo alterado; mesmo nome definido em dois arquivos do mesmo diretório;
+  - mesma rota; migrações com a mesma numeração;
+  - mesma chave de configuração; dependência em versões diferentes;
+  - mesmo arquivo alterado (aviso).
+
+  Só os achados de severidade "conflito" acionam a sessão de integração para revisão e ajuste.
+- **Alternativas:** pedir à IA que procure conflitos lógicos em todo o diff (caro e não reprodutível).
+- **Motivo:** custo previsível e testável; a IA corrige o que foi apontado.
+
+## D-023 — Ordem de integração
+- **Decisão:** primeiro as tarefas que mexem em dependências e migrações (fundação); depois as que têm menos conflitos; empate pela ordem de criação.
+
+## D-024 — Verificação feita pelo sistema e localização do culpado
+- **Decisão:** build, lint e testes são rodados pelo próprio ybyra (não pelo relato do agente). Em caso de falha, ele reexecuta build e testes em cada commit de merge até achar o primeiro que quebra, e testa a branch daquela tarefa isolada:
+  - falha isolada → a tarefa é devolvida ao agente original, com a saída do teste;
+  - falha só na combinação → uma tentativa de correção na integração; se não resolver, a integração falha apontando a tarefa.
+
+  A base nunca é alterada nesses casos.
+
+## D-025 — Aprovação segura
+- **Decisão:** só fast-forward, e só se a base ainda estiver no commit em que a integração começou. Se a base estiver em checkout (por exemplo, no diretório do desenvolvedor), usa `merge --ff-only` lá e recusa se houver alterações locais em arquivos rastreados; senão, `update-ref` com o valor antigo esperado. Na sessão do Claude Code, a aprovação é pedida por elicitação. `merge.auto` aprova sozinho só quando não houve conflito textual, achado de conflito lógico nem commit de ajuste.
+- **Alternativas:** merge commit na base quando ela avançou.
+- **Motivo:** a especificação prefere fast-forward; se a base avançou, uma nova integração parte da base atual (barato, porque a análise é determinística).
+
+## D-026 — Uma integração aberta por repositório
+- **Decisão:** enquanto houver integração `em_andamento` ou `aguardando_aprovacao` no repositório, outra não começa. Na inicialização do daemon, uma integração `em_andamento` interrompida vira `falhou`, e as tarefas voltam a `aguardando_merge`.

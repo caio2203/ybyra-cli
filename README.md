@@ -12,6 +12,9 @@ yy logs 1 -f                              # acompanha o agente e responde confir
 yy show 1 · yy diff 1 · yy brief 1        # detalhes, diff contra a base, brief técnico
 yy continuar 1 "texto" · yy cancel 1      # complemento / cancelamento
 yy confirmar                              # confirmações pendentes de comandos perigosos
+yy integrar --prontas -w                  # integra as prontas: analisa, mescla, resolve, testa
+yy aprovar                                # só então a branch base avança (fast-forward)
+yy descartar <id> · yy integracoes        # descarta uma integração / lista
 yy custos · yy daemon status|stop
 ```
 
