@@ -1,0 +1,173 @@
+/* ybyra: identidade "Tinturaria" (docs/identidade.md). Sem build: CSS puro. */
+@font-face { font-family: "Bricolage"; src: url("fontes/BricolageGrotesque-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Bricolage"; src: url("fontes/BricolageGrotesque-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fontes/JetBrainsMono-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+
+:root {
+  --brasilina: #A3173B;
+  --funda: #5E0B22;
+  --ferro: #2C1922;
+  --flor: #EDB321;
+  --linho: #FBF8F6;
+  --clara: #F0587A;
+
+  --fundo: #FFFFFF;
+  --texto: var(--ferro);
+  --fraco: #6B5560;
+  --linha: #EADFE2;
+  --codigo-fundo: var(--ferro);
+  --codigo-texto: var(--linho);
+  --acento: var(--brasilina);
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #170D12;
+    --texto: #F2E9EC;
+    --fraco: #B49CA6;
+    --linha: #3A2530;
+    --codigo-fundo: #24141C;
+    --acento: var(--clara);
+  }
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--texto);
+  font: 400 1.0625rem/1.65 "Bricolage", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--acento); text-underline-offset: .18em; text-decoration-thickness: .08em; }
+a:hover { text-decoration-thickness: .14em; }
+:focus-visible { outline: 3px solid var(--flor); outline-offset: 3px; border-radius: 2px; }
+.pular { position: absolute; left: -999px; top: 0; background: var(--flor); color: var(--ferro); padding: .5rem 1rem; z-index: 10; }
+.pular:focus { left: 1rem; top: 1rem; }
+
+/* ---------- topo: o campo de brasilina ---------- */
+.topo {
+  position: relative;
+  overflow: hidden;
+  background: var(--brasilina);
+  color: var(--linho);
+  padding: clamp(3rem, 8vw, 6.5rem) clamp(1.25rem, 6vw, 6rem) clamp(3rem, 7vw, 5.5rem);
+}
+.arvore {
+  position: absolute;
+  right: -12rem;
+  top: 2.5rem;
+  height: 72rem;
+  color: var(--funda);
+  pointer-events: none;
+}
+.arvore .nos { fill: var(--flor); }
+.topo-texto { position: relative; max-width: 40rem; }
+.topo h1 {
+  margin: 0;
+  font-weight: 700;
+  font-size: clamp(4.5rem, 14vw, 9.5rem);
+  line-height: .9;
+  letter-spacing: -.035em;
+}
+.lema { margin: 1.25rem 0 0; font-size: clamp(1.4rem, 3vw, 2rem); line-height: 1.25; }
+.sobre { margin: 1.25rem 0 0; max-width: 34rem; color: color-mix(in srgb, var(--linho) 82%, transparent); }
+.terminal {
+  margin: 2rem 0 0;
+  background: var(--ferro);
+  border-radius: 10px;
+  max-width: 34rem;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--linho) 12%, transparent) inset;
+}
+.terminal pre {
+  margin: 0;
+  padding: 1.1rem 1.25rem;
+  font: .875rem/1.7 var(--mono);
+  color: color-mix(in srgb, var(--linho) 72%, transparent);
+  overflow-x: auto;
+}
+.terminal .p { color: var(--flor); }
+.links { margin: 2rem 0 0; display: flex; flex-wrap: wrap; gap: .75rem 1.75rem; }
+.links a { color: var(--linho); font-weight: 700; }
+.links a:first-child {
+  background: var(--linho);
+  color: var(--brasilina);
+  padding: .55rem 1.2rem;
+  border-radius: 999px;
+  text-decoration: none;
+}
+.links a:first-child:hover { background: var(--flor); color: var(--ferro); }
+.links a:last-child { align-self: center; }
+
+/* ---------- corpo: índice fixo + coluna de leitura ---------- */
+.corpo {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 44rem);
+  gap: clamp(2rem, 6vw, 5rem);
+  padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.25rem, 6vw, 6rem);
+}
+.indice ul { list-style: none; margin: 0; padding: 0; position: sticky; top: 2rem; }
+.indice li { margin: 0; }
+.indice a {
+  display: block;
+  padding: .3rem 0 .3rem .9rem;
+  border-left: 2px solid var(--linha);
+  color: var(--fraco);
+  text-decoration: none;
+  font-size: .95rem;
+}
+.indice a:hover { color: var(--texto); border-left-color: var(--acento); }
+
+main section { margin: 0 0 4rem; scroll-margin-top: 1.5rem; }
+h2 { font-size: 2rem; line-height: 1.15; letter-spacing: -.02em; margin: 0 0 1rem; }
+h3 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
+p, ul, ol { margin: 0 0 1rem; }
+li { margin: 0 0 .5rem; }
+strong { font-weight: 700; }
+.nota { border-left: 3px solid var(--flor); padding: .2rem 0 .2rem 1rem; color: var(--fraco); }
+.fraco { color: var(--fraco); }
+
+code { font: .88em var(--mono); }
+:not(pre) > code { background: color-mix(in srgb, var(--acento) 9%, transparent); padding: .1em .35em; border-radius: 4px; }
+pre {
+  background: var(--codigo-fundo);
+  color: var(--codigo-texto);
+  padding: 1.1rem 1.25rem;
+  border-radius: 10px;
+  overflow-x: auto;
+  margin: 0 0 1.25rem;
+}
+pre code { font-size: .875rem; line-height: 1.7; }
+
+table { width: 100%; border-collapse: collapse; margin: 0 0 1rem; font-size: .975rem; }
+td { padding: .6rem .75rem .6rem 0; border-bottom: 1px solid var(--linha); vertical-align: top; }
+td:first-child { white-space: nowrap; padding-right: 1.5rem; }
+
+.passos { padding-left: 1.4rem; }
+.passos li::marker { color: var(--acento); font-weight: 700; }
+
+/* ---------- diagrama do fluxo ---------- */
+.fluxo { margin: 1.5rem 0 2rem; }
+.fluxo svg { width: 100%; height: auto; display: block; }
+.fluxo .linhas { stroke: var(--fraco); }
+.fluxo .tronco { stroke: var(--texto); stroke-width: 7; }
+.fluxo .nos-fluxo { fill: var(--acento); }
+.fluxo .no-integra { fill: var(--fundo); stroke: var(--texto); stroke-width: 5; }
+.fluxo .no-main { fill: var(--texto); }
+.fluxo .rotulos { fill: var(--texto); font: 16px var(--mono); }
+.fluxo .rotulos .fraco { fill: var(--fraco); font-family: "Bricolage", sans-serif; }
+
+.rodape { border-top: 1px solid var(--linha); padding: 2rem clamp(1.25rem, 6vw, 6rem) 3rem; font-size: .95rem; }
+.rodape p { margin: 0 0 .4rem; }
+
+/* ---------- telas estreitas ---------- */
+@media (max-width: 52rem) {
+  .corpo { grid-template-columns: minmax(0, 1fr); }
+  .indice ul { position: static; display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+  .indice a { border-left: 0; padding: .2rem 0; }
+  .arvore { display: none; }
+  td:first-child { white-space: normal; }
+}

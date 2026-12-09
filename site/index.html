@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ybyra: cada pedido, um galho. Um tronco só.</title>
+<meta name="description" content="Roteador local de tarefas: um agente de código por pedido, cada um em sua branch e git worktree, integrados com testes e com a sua aprovação.">
+<meta property="og:title" content="ybyra">
+<meta property="og:description" content="Cada pedido, um galho. Um tronco só. Roteador local de tarefas para agentes de código.">
+<meta property="og:image" content="https://caio2203.github.io/ybyra-cli/marca/ybyra-banner.png">
+<link rel="icon" href="marca/ybyra-icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="topo">
+  <svg class="arvore" viewBox="0 0 128 230" aria-hidden="true">
+    <g fill="none" stroke="currentColor" stroke-width="12.5" stroke-linecap="round">
+      <path d="M24 30 V44 C24 66 64 62 64 86"/><path d="M104 30 V44 C104 66 64 62 64 86"/>
+      <path d="M64 24 V230" stroke-linecap="butt"/>
+    </g>
+    <g class="nos"><circle cx="24" cy="24" r="11"/><circle cx="104" cy="24" r="11"/><circle cx="64" cy="18" r="11"/></g>
+  </svg>
+  <div class="topo-texto">
+    <h1>ybyra</h1>
+    <p class="lema">Cada pedido, um galho. Um tronco só.</p>
+    <p class="sobre">Um roteador local de tarefas para agentes de código. Você pede em linguagem natural; cada pedido vira um agente trabalhando na própria branch e worktree, em paralelo. Nada chega à sua branch principal sem passar pelos testes e pela sua aprovação.</p>
+    <div class="terminal" role="img" aria-label="Exemplo: yy cria um endpoint de health check cria a tarefa 1 na branch rt/1-cria-endpoint-de-health-check">
+<pre><span class="p">$</span> yy "cria um endpoint de health check"
+Tarefa #1 criada: rt/1-cria-endpoint-de-health-check
+<span class="p">$</span> yy "na verdade, verifica também o banco"
+Complemento enviado à tarefa #1
+<span class="p">$</span> yy integrar --prontas
+preparar ok  build ok  lint ok  test ok
+<span class="p">$</span> yy aprovar
+main avançou para cfcaf35</pre>
+    </div>
+    <p class="links"><a href="#instalar">Instalar</a> <a href="https://github.com/caio2203/ybyra-cli">Código no GitHub</a></p>
+  </div>
+</header>
+
+<div class="corpo">
+<nav class="indice" aria-label="Seções">
+  <ul>
+    <li><a href="#como-funciona">Como funciona</a></li>
+    <li><a href="#instalar">Instalar</a></li>
+    <li><a href="#terminal">No terminal</a></li>
+    <li><a href="#claude-code">No Claude Code</a></li>
+    <li><a href="#integracao">Integração</a></li>
+    <li><a href="#memoria">Memória do projeto</a></li>
+    <li><a href="#configuracao">Configuração</a></li>
+    <li><a href="#executores">Executores</a></li>
+    <li><a href="#seguranca">Segurança</a></li>
+    <li><a href="#nome">O nome</a></li>
+  </ul>
+</nav>
+
+<main id="conteudo">
+
+<section id="como-funciona">
+<h2>Como funciona</h2>
+<p>Pense numa árvore. Cada pedido seu é um galho, e cada galho tem um agente só para ele. Os galhos crescem ao mesmo tempo, sem se atrapalhar, e só se juntam ao tronco quando você aprova.</p>
+<figure class="fluxo">
+  <svg viewBox="0 0 660 250" role="img" aria-labelledby="fluxo-titulo">
+    <title id="fluxo-titulo">Três pedidos viram três branches com agentes próprios; uma integração junta todos, roda os testes e só então a main avança, com a sua aprovação.</title>
+    <g class="linhas" fill="none" stroke-width="5" stroke-linecap="round">
+      <path d="M70 40 H250 C300 40 300 125 350 125"/>
+      <path d="M70 125 H350"/>
+      <path d="M70 210 H250 C300 210 300 125 350 125"/>
+      <path class="tronco" d="M350 125 H600"/>
+    </g>
+    <g class="nos-fluxo"><circle cx="70" cy="40" r="10"/><circle cx="70" cy="125" r="10"/><circle cx="70" cy="210" r="10"/></g>
+    <circle class="no-integra" cx="350" cy="125" r="13"/>
+    <circle class="no-main" cx="600" cy="125" r="10"/>
+    <g class="rotulos">
+      <text x="92" y="30">rt/1-health-check</text>
+      <text x="92" y="115">rt/2-cache-de-sessao</text>
+      <text x="92" y="200">rt/3-corrige-login</text>
+      <text x="372" y="86">integração</text>
+      <text x="372" y="108" class="fraco">merge e testes</text>
+      <text x="600" y="100" text-anchor="middle">main</text>
+      <text x="612" y="160" text-anchor="end" class="fraco">com a sua aprovação</text>
+    </g>
+  </svg>
+</figure>
+<ol class="passos">
+  <li><strong>Você pede.</strong> Em linguagem natural, no terminal ou dentro do Claude Code.</li>
+  <li><strong>O roteador interpreta.</strong> Decide se é uma tarefa nova ou um complemento de uma aberta, e reescreve o pedido como um brief técnico, usando a memória do projeto.</li>
+  <li><strong>Um agente trabalha.</strong> Na branch <code>rt/&lt;id&gt;-&lt;nome&gt;</code>, num git worktree só dele. Até três rodam ao mesmo tempo; o resto espera na fila.</li>
+  <li><strong>A integração junta.</strong> Simula os merges, detecta conflitos, resolve o que dá, instala as dependências e roda build, lint e testes numa branch separada.</li>
+  <li><strong>Você aprova.</strong> Só então a branch principal avança, por fast-forward. Se algo falhou, ela fica intacta.</li>
+</ol>
+</section>
+
+<section id="instalar">
+<h2>Instalar</h2>
+<p>Requer Node.js 22.13 ou mais novo e git 2.38 ou mais novo. Funciona igual no Linux e no Windows.</p>
+<pre><code>git clone https://github.com/caio2203/ybyra-cli
+cd ybyra-cli
+npm install &amp;&amp; npm pack
+npm install -g ./ybyra-cli-0.6.2.tgz</code></pre>
+<p>Isso disponibiliza os comandos <code>ybyra</code> e <code>yy</code>, que são o mesmo programa. Confira o ambiente com <code>yy doctor</code>.</p>
+<p class="nota">Se o npm reclamar de permissão (<code>EACCES</code> em <code>/usr/local/lib/node_modules</code>), não use <code>sudo</code>. Rode <code>npm config set prefix ~/.local</code> uma vez, com <code>~/.local/bin</code> no <code>PATH</code>, e repita o último comando.</p>
+</section>
+
+<section id="terminal">
+<h2>No terminal</h2>
+<p>Dentro de um repositório git, escreva o pedido entre aspas. O daemon, que executa os agentes em segundo plano, sobe sozinho na primeira chamada. Sem argumentos, <code>yy</code> abre o modo interativo, com pedidos, eventos ao vivo e confirmações na mesma tela.</p>
+
+<h3>Tarefas</h3>
+<table>
+  <tbody>
+    <tr><td><code>yy "pedido"</code></td><td>Cria uma tarefa, ou complementa uma aberta se o pedido for continuação dela</td></tr>
+    <tr><td><code>yy --nova "pedido"</code></td><td>Cria mesmo que pareça repetir uma tarefa aberta</td></tr>
+    <tr><td><code>yy ls</code></td><td>Tarefas abertas; com <code>-a</code>, inclui as encerradas</td></tr>
+    <tr><td><code>yy logs 1 -f</code></td><td>Acompanha o agente ao vivo</td></tr>
+    <tr><td><code>yy show 1</code>, <code>yy diff 1</code>, <code>yy brief 1</code></td><td>Detalhes, diff contra a base e o brief técnico</td></tr>
+    <tr><td><code>yy continuar 1 "texto"</code></td><td>Complementa a tarefa 1</td></tr>
+    <tr><td><code>yy cancel 1</code></td><td>Cancela a tarefa 1</td></tr>
+    <tr><td><code>yy confirmar</code></td><td>Responde às confirmações de comandos perigosos</td></tr>
+  </tbody>
+</table>
+
+<h3>Integração</h3>
+<table>
+  <tbody>
+    <tr><td><code>yy integrar --prontas -w</code></td><td>Integra as tarefas prontas e acompanha</td></tr>
+    <tr><td><code>yy aprovar</code></td><td>Avança a branch principal e limpa as branches</td></tr>
+    <tr><td><code>yy descartar 2</code></td><td>Descarta a integração e devolve as tarefas</td></tr>
+    <tr><td><code>yy integracoes</code></td><td>Lista as integrações</td></tr>
+  </tbody>
+</table>
+
+<h3>Ambiente</h3>
+<table>
+  <tbody>
+    <tr><td><code>yy doctor</code></td><td>Verifica node, git, Claude Code, chaves, endpoint local e daemon</td></tr>
+    <tr><td><code>yy custos --por tarefa --desde 7d</code></td><td>Custo por dia, modelo, tarefa, integração ou papel</td></tr>
+    <tr><td><code>yy notificacoes off</code></td><td>Desliga as notificações do sistema; <code>on</code> liga de novo</td></tr>
+    <tr><td><code>yy daemon status</code>, <code>yy daemon stop</code></td><td>Estado do daemon e parada; tarefas em andamento voltam à fila</td></tr>
+    <tr><td><code>yy daemon autostart</code></td><td>Inicia o daemon no login: systemd do usuário no Linux, chave Run do usuário no Windows</td></tr>
+    <tr><td><code>ybyra caminhos</code></td><td>Mostra onde ficam dados, configuração e logs</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="claude-code">
+<h2>No Claude Code</h2>
+<p>Com o plugin, toda sessão do Claude Code num repositório git delega os pedidos de implementação ao ybyra. O próprio Claude escreve o brief e cria a tarefa, que roda em segundo plano enquanto você continua conversando. Perguntas e leituras de código continuam sendo respondidas direto.</p>
+<pre><code>/plugin marketplace add caio2203/ybyra-cli
+/plugin install ybyra@ybyra</code></pre>
+<p>Depois de instalar, abra uma sessão nova. Diga "cria um endpoint de health check" para criar uma tarefa, "na verdade, valida o banco também" para complementar, e "como estão as tarefas?" para ver o andamento. Confirmações de comandos perigosos são perguntadas a você. Para desligar a delegação automática, use <code>delegar_por_padrao = false</code> na seção <code>[claude_code]</code> do <code>config.toml</code>.</p>
+</section>
+
+<section id="integracao">
+<h2>Integração</h2>
+<p>Juntar o trabalho de vários agentes é a parte delicada, e o ybyra não confia no relato deles: verifica por conta própria.</p>
+<ul>
+  <li><strong>Simulação.</strong> Antes de tocar em qualquer coisa, os merges são simulados com <code>git merge-tree</code>, e a análise procura conflitos lógicos que o git não acusa, como duas tarefas mexendo na mesma função ou na mesma migration.</li>
+  <li><strong>Branch separada.</strong> Tudo acontece numa branch de integração própria. A sua branch principal não muda até a aprovação.</li>
+  <li><strong>Conflitos.</strong> Um agente de integração resolve os conflitos pequenos. Se a correção mudaria a intenção de uma tarefa, ela volta para o agente original, com instruções.</li>
+  <li><strong>Verificação.</strong> O ybyra instala as dependências conforme o lockfile e roda build, lint e testes. Se algo falha, ele confere primeiro a base sozinha e depois cada merge, para apontar a tarefa certa.</li>
+  <li><strong>Aprovação.</strong> A branch principal avança por fast-forward. Se ela mudou durante a integração, a aprovação é recusada em vez de sobrescrever.</li>
+</ul>
+</section>
+
+<section id="memoria">
+<h2>Memória do projeto</h2>
+<p>Cada repositório tem uma memória compartilhada entre os agentes e o roteador: o que cada tarefa fez e se já está na base, decisões, convenções e aprendizados das integrações. O roteador consulta a memória para entender pedidos vagos, como "faz igual àquela que acabou de ficar pronta", e para avisar os agentes sobre tarefas paralelas mexendo nos mesmos arquivos.</p>
+<pre><code>yy memoria                         # lista
+yy memoria "autenticação"          # busca
+yy memoria -a "testes em vitest" -t convencao
+yy memoria --fixar 12              # sempre incluída nos briefs</code></pre>
+</section>
+
+<section id="configuracao">
+<h2>Configuração</h2>
+<p>O <code>config.toml</code> é criado na primeira execução, com os modelos por complexidade, o executor, a tabela de preços e a aprovação automática. O <code>detectors.toml</code>, no mesmo diretório, define como cada stack é detectada. Na raiz de um projeto, um <code>.ybyra.toml</code> sobrepõe a detecção:</p>
+<pre><code>stack = "go"
+ignorar = ["tmp"]
+permitidos = ["make gen"]
+
+[comandos]
+preparar = "make deps"
+test = "make test"
+
+[comandos.windows]
+test = "go test ./..."</code></pre>
+<p><code>preparar</code> instala as dependências num worktree novo, que nasce sem elas. Para Node, o padrão já vem do lockfile: <code>npm ci</code>, <code>pnpm install --frozen-lockfile</code>, <code>yarn install --frozen-lockfile</code> ou <code>bun install --frozen-lockfile</code>.</p>
+</section>
+
+<section id="executores">
+<h2>Executores</h2>
+<table>
+  <tbody>
+    <tr><td><code>claude-cli</code></td><td>Padrão. Usa o Claude Code instalado e logado</td></tr>
+    <tr><td><code>sdk</code></td><td>Usa a API da Anthropic, com <code>ANTHROPIC_API_KEY</code> no ambiente ou em <code>secrets.toml</code> com permissão 600</td></tr>
+    <tr><td><code>nativo</code></td><td>Qualquer endpoint compatível com a API da OpenAI, como Ollama ou llama.cpp, em <code>openai_compat.base_url</code></td></tr>
+  </tbody>
+</table>
+<p>O modelo de cada tarefa sai da complexidade do pedido: baixa, média ou alta.</p>
+</section>
+
+<section id="seguranca">
+<h2>Segurança</h2>
+<ul>
+  <li>Os agentes só leem e escrevem dentro do worktree da tarefa. O diretório <code>.git</code> é intocável.</li>
+  <li>O git de escrita (commit, push, rebase, checkout) é exclusivo do ybyra, inclusive quando escondido em <code>bash -c</code> ou <code>eval</code>.</li>
+  <li>Comandos destrutivos, em bash ou PowerShell, pedem a sua confirmação.</li>
+  <li>Os commits usam a sua identidade git, e as mensagens passam por uma política que recusa trailers de atribuição.</li>
+  <li>Chaves de API só no ambiente ou num arquivo com permissão restrita, nunca no repositório.</li>
+</ul>
+</section>
+
+<section id="nome">
+<h2>O nome</h2>
+<p><em>Ybyrá</em> quer dizer árvore, madeira, em tupi. O pau-brasil era <em>ybyrá-pitanga</em>, a madeira vermelha, e foi explorado pelo corante: a brasilina tingia de carmim os tecidos da Europa. A cor desta página é essa.</p>
+</section>
+
+</main>
+</div>
+
+<footer class="rodape">
+  <p><a href="https://github.com/caio2203/ybyra-cli">Código, issues e decisões de arquitetura no GitHub</a></p>
+  <p class="fraco">Fontes Bricolage Grotesque e JetBrains Mono, sob a licença SIL Open Font.</p>
+</footer>
+</body>
+</html>
