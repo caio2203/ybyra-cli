@@ -74,4 +74,13 @@ CREATE TABLE uso_modelo (
 CREATE INDEX uso_modelo_data ON uso_modelo(criado_em);
 `,
   },
+  {
+    versao: 2,
+    nome: 'fila_de_execucao',
+    sql: `
+-- 1 = pronta para o agendador rodar; 0 = parada (ex.: aguardando resposta do desenvolvedor).
+ALTER TABLE tasks ADD COLUMN na_fila INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX tasks_fila ON tasks(status, na_fila);
+`,
+  },
 ];

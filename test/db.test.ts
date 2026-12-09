@@ -24,7 +24,7 @@ describe('banco', () => {
     expect(t.status).toBe('pendente');
     expect(tarefas.mudarStatus(t.id, 'ativa').status).toBe('ativa');
     expect(tarefas.mudarStatus(t.id, 'aguardando_merge').status).toBe('aguardando_merge');
-    expect(() => tarefas.mudarStatus(t.id, 'pendente')).toThrow(/Transição inválida/);
+    expect(() => tarefas.mudarStatus(t.id, 'falhou')).toThrow(/Transição inválida/);
     tarefas.mudarStatus(t.id, 'cancelada');
     expect(() => tarefas.mudarStatus(t.id, 'ativa')).toThrow();
   });

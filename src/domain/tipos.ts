@@ -26,6 +26,7 @@ export interface Tarefa {
   resultado: string | null;
   resumo_agente: string | null;
   sessao_agente: string | null;
+  na_fila: number;
   tokens_entrada: number;
   tokens_saida: number;
   custo_estimado: number;
@@ -58,7 +59,7 @@ export interface Uso {
 const TRANSICOES: Record<StatusTarefa, StatusTarefa[]> = {
   pendente: ['ativa', 'cancelada', 'falhou'],
   ativa: ['aguardando_merge', 'falhou', 'cancelada', 'pendente'],
-  aguardando_merge: ['ativa', 'em_integracao', 'cancelada', 'concluida'],
+  aguardando_merge: ['pendente', 'ativa', 'em_integracao', 'cancelada', 'concluida'],
   em_integracao: ['concluida', 'aguardando_merge', 'ativa', 'falhou'],
   concluida: [],
   falhou: ['pendente', 'ativa', 'cancelada'],
