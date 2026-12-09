@@ -82,3 +82,22 @@ Formato: contexto · decisão · alternativas · motivo.
 
 ## D-017 — Confirmações no daemon
 - **Decisão:** as confirmações ficam pendentes no daemon (prazo de 15 min, depois nega) e geram notificação. Qualquer cliente responde: `yy confirmar`, `yy ... -w` / `yy logs -f` no terminal, ou a sessão do Claude Code via MCP (fase 2.5).
+
+## D-018 — Plugin do Claude Code (fase 2.5, antecipada a pedido do usuário)
+- **Contexto:** o usuário quer que toda sessão do Claude Code delegue tarefas ao ybyra por padrão, e quer distribuir isso.
+- **Decisão:** o próprio repositório é plugin e marketplace (`.claude-plugin/plugin.json` + `marketplace.json` com `"source": "./"`). O plugin traz:
+  - servidor MCP `ybyra mcp`, com as ferramentas criar_tarefa, complementar, status, cancelar, diff, logs, confirmar e integrar;
+  - a skill `ybyra`, com as regras de roteamento;
+  - um hook `SessionStart` que injeta a instrução de delegar e as tarefas abertas do repositório;
+  - o comando `/ybyra:status`.
+- **Alternativas:** só uma instrução em `CLAUDE.md` (não distribuível); hooks `UserPromptSubmit` (intrusivo).
+- **Motivo:** distribuição em dois comandos (`/plugin marketplace add`, `/plugin install`). Na sessão, o roteamento é feito pelo Claude, e o roteador barato fica para a CLI.
+
+## D-019 — Confirmações via elicitação MCP
+- **Decisão:** a ferramenta `confirmar` pergunta diretamente ao desenvolvedor (elicitação); o modelo não pode decidir. Sem suporte a elicitação, ela não decide e orienta usar `yy confirmar`.
+- **Motivo:** a especificação exige confirmação do desenvolvedor para comandos destrutivos.
+
+## D-020 — Lançador do plugin e instalação pelo GitHub
+- **Decisão:** `.mcp.json` e o hook chamam `node plugin/ybyra.mjs`, um lançador sem dependências. Ele procura, nesta ordem: `YBYRA_BIN`, `dist/` no plugin e a instalação global do npm (no Windows, resolve o shim `.cmd` para o `.js`). Até a publicação no npm, a instalação é `npm install -g github:caio2203/ybyra-cli`; o script `prepare` compila o projeto.
+- **Alternativas:** `npx -y ybyra-cli` (exige o npm publicado e `cmd /c` no Windows); versionar o `dist/`.
+- **Motivo:** funciona hoje, nos dois sistemas, sem artefatos compilados no git.

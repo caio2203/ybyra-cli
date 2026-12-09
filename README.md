@@ -18,6 +18,25 @@ yy custos · yy daemon status|stop
 Os agentes rodam num daemon local (`ybyra daemon`), que sobe sozinho na primeira chamada.
 O limite de tarefas simultâneas vem de `execucao.max_paralelo` (padrão 3); o excedente espera na fila.
 
+## Uso dentro do Claude Code (plugin)
+
+Com o plugin instalado, toda sessão do Claude Code num repositório git passa a delegar
+pedidos de implementação ao ybyra: o próprio Claude interpreta o pedido, escreve o brief e
+cria a tarefa, que roda em segundo plano enquanto você continua conversando.
+
+```sh
+npm install -g github:caio2203/ybyra-cli   # 1. a ferramenta (Node.js ≥ 22.13)
+```
+```
+/plugin marketplace add caio2203/ybyra-cli # 2. no Claude Code
+/plugin install ybyra@ybyra
+```
+
+Na sessão: "cria um endpoint de health check" vira uma tarefa; "na verdade, valida o banco
+também" complementa a mesma tarefa; "como estão as tarefas?" mostra o status. Confirmações de
+comandos perigosos são perguntadas diretamente a você. Para desligar a delegação automática,
+use `delegar_por_padrao = false` em `[claude_code]` no `config.toml`.
+
 ## Requisitos
 - Node.js ≥ 22.13 e git ≥ 2.38
 - Um executor:
