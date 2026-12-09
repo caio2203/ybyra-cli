@@ -1,14 +1,20 @@
 #!/usr/bin/env node
+import path from 'node:path';
 import { Command } from 'commander';
 import * as p from '@clack/prompts';
 import { criarContexto, type Contexto } from '../app/contexto.js';
-import {
-  processarMensagem, executarTarefa, recuperarOrfas, cancelarTarefa, criarTarefa, stackDaTarefa,
-} from '../app/tarefas.js';
+import { stackDaTarefa, type ResultadoMensagem } from '../app/tarefas.js';
 import { descreverStack } from '../app/stack.js';
+import { LogTarefas, type LinhaLog } from '../app/logTarefas.js';
+import type { ConfirmacaoPendente } from '../app/confirmacoes.js';
+import type { MapaEventos } from '../app/eventos.js';
 import { hookPreTool } from './hook.js';
 import { git } from '../infra/git/git.js';
-import type { Confirmador, EventoAgente } from '../ports/executor.js';
+import { appPaths } from '../infra/platform/paths.js';
+import { garantirDaemon, conectarDaemon } from '../daemon/cliente.js';
+import { iniciarDaemon } from '../daemon/daemon.js';
+import { lerEstado } from '../daemon/estado.js';
+import type { ClienteRpc } from '../infra/rpc.js';
 import type { Tarefa } from '../domain/tipos.js';
 import { lerStdin, fmtCusto, tabela, cor } from './saida.js';
 
@@ -16,18 +22,30 @@ const programa = new Command();
 programa
   .name('ybyra')
   .description('Roteador local de tarefas: um agente dedicado por tarefa, cada um em sua branch e worktree.')
-  .version('0.1.0')
+  .version('0.2.0')
   .argument('[pedido...]', 'pedido em linguagem natural')
   .option('-e, --executor <nome>', 'força o executor desta tarefa (claude-cli | sdk | nativo)')
   .option('-C, --dir <dir>', 'diretório do repositório (padrão: diretório atual)')
-  .action(async (partes: string[], opts: { executor?: string; dir?: string }) => {
+  .option('-w, --esperar', 'acompanha a tarefa até terminar, respondendo confirmações aqui')
+  .action(async (partes: string[], opts: { executor?: string; dir?: string; esperar?: boolean }) => {
     const pedido = partes.join(' ').trim();
     if (!pedido) {
       programa.outputHelp();
       console.log('\nO modo interativo chega na fase 4.');
       return;
     }
-    await comContexto((ctx) => enviar(ctx, pedido, opts.dir ?? process.cwd(), opts.executor));
+    await comDaemon(async (c) => {
+      const s = process.stdout.isTTY ? p.spinner() : { start: (m: string) => console.log(cor.fraco(m)), stop: (m: string) => console.log(cor.fraco(m)) };
+      s.start('Interpretando o pedido');
+      let r: ResultadoMensagem;
+      try {
+        r = await c.chamar<ResultadoMensagem>('mensagem', { texto: pedido, cwd: path.resolve(opts.dir ?? process.cwd()), ...(opts.executor ? { executor: opts.executor } : {}) });
+      } finally {
+        s.stop('Pedido interpretado');
+      }
+      const id = mostrarResultado(r);
+      if (id && opts.esperar) await acompanhar(c, id);
+    });
   });
 
 programa
@@ -39,7 +57,7 @@ programa
       const ts = o.todas ? ctx.repos.tarefas.listar() : ctx.repos.tarefas.abertas();
       if (!ts.length) return console.log('Nenhuma tarefa.');
       console.log(tabela(['#', 'status', 'título', 'branch', 'custo'], ts.map((t) => [
-        String(t.id), corStatus(t.status), t.titulo.slice(0, 50), t.branch_tarefa ?? '-', fmtCusto(t.custo_estimado),
+        String(t.id), corStatus(t), t.titulo.slice(0, 50), t.branch_tarefa ?? '-', fmtCusto(t.custo_estimado),
       ])));
     }),
   );
@@ -50,7 +68,7 @@ programa
   .action((id: string) =>
     comContexto(async (ctx) => {
       const t = obter(ctx, id);
-      console.log(`${cor.negrito(`#${t.id} ${t.titulo}`)}  [${corStatus(t.status)}]`);
+      console.log(`${cor.negrito(`#${t.id} ${t.titulo}`)}  [${corStatus(t)}]`);
       console.log(`repo: ${t.repo_dir}\nbranch: ${t.branch_tarefa} (base ${t.branch_base})\nworktree: ${t.worktree_dir}`);
       console.log(`stack: ${descreverStack(stackDaTarefa(t))}\nexecutor: ${t.executor} · modelo: ${t.modelo}`);
       console.log(`tokens: ${t.tokens_entrada} entrada / ${t.tokens_saida} saída · custo: ${fmtCusto(t.custo_estimado)}`);
@@ -81,20 +99,57 @@ programa
   );
 
 programa
+  .command('logs <id>')
+  .description('eventos do agente de uma tarefa')
+  .option('-f, --seguir', 'continua mostrando novos eventos até a tarefa parar')
+  .option('-n, --ultimas <n>', 'mostra só as últimas N linhas', (v) => Number(v))
+  .action(async (id: string, o: { seguir?: boolean; ultimas?: number }) => {
+    const paths = appPaths();
+    const n = Number(id.replace(/^#/, ''));
+    for (const l of new LogTarefas(path.join(paths.state, 'tarefas')).ler(n, o.ultimas)) mostrarLinha(l);
+    if (o.seguir) await comDaemon((c) => acompanhar(c, n));
+  });
+
+programa
   .command('cancel <id>')
   .alias('cancelar')
-  .description('cancela uma tarefa (o worktree é preservado)')
+  .description('cancela uma tarefa (interrompe o agente; o worktree é preservado)')
   .action((id: string) =>
-    comContexto(async (ctx) => {
-      const t = cancelarTarefa(ctx, obter(ctx, id).id);
+    comDaemon(async (c) => {
+      const t = await c.chamar<Tarefa>('cancelar', { taskId: num(id) });
       console.log(`Tarefa #${t.id} cancelada. Worktree preservado em ${t.worktree_dir}.`);
     }),
   );
 
 programa
-  .command('continuar <id>')
-  .description('retoma o agente de uma tarefa (entrega os complementos na fila)')
-  .action((id: string) => comContexto(async (ctx) => rodarAgente(ctx, obter(ctx, id))));
+  .command('continuar <id> [texto...]')
+  .description('retoma o agente de uma tarefa, opcionalmente com um complemento')
+  .option('-w, --esperar', 'acompanha até terminar')
+  .action((id: string, texto: string[], o: { esperar?: boolean }) =>
+    comDaemon(async (c) => {
+      const t = texto.length
+        ? await c.chamar<Tarefa>('complementar', { taskId: num(id), texto: texto.join(' ') })
+        : await c.chamar<Tarefa>('retomar', { taskId: num(id) });
+      console.log(`Tarefa #${t.id} na fila (${t.status}).`);
+      if (o.esperar) await acompanhar(c, t.id);
+    }),
+  );
+
+programa
+  .command('confirmar [id]')
+  .description('responde confirmações de comandos pedidas pelos agentes')
+  .option('-n, --negar', 'nega em vez de permitir (com id)')
+  .action((id: string | undefined, o: { negar?: boolean }) =>
+    comDaemon(async (c) => {
+      if (id) {
+        await c.chamar('confirmar', { id, permitir: !o.negar });
+        return console.log(`Confirmação ${id}: ${o.negar ? 'negada' : 'permitida'}.`);
+      }
+      const pend = await c.chamar<ConfirmacaoPendente[]>('confirmacoes');
+      if (!pend.length) return console.log('Nenhuma confirmação pendente.');
+      for (const x of pend) await perguntarConfirmacao(c, x);
+    }),
+  );
 
 programa
   .command('custos')
@@ -113,7 +168,37 @@ programa
 programa
   .command('caminhos')
   .description('mostra onde ficam dados, configuração e logs')
-  .action(() => comContexto(async (ctx) => console.log(JSON.stringify(ctx.paths, null, 2))));
+  .action(() => console.log(JSON.stringify(appPaths(), null, 2)));
+
+const daemon = programa.command('daemon').description('processo local que executa os agentes (inicia sozinho quando preciso)');
+daemon.action(async () => {
+  const ctx = criarContexto();
+  const d = await iniciarDaemon(ctx, { aoParar: () => { ctx.db.close(); process.exit(0); } });
+  console.log(`ybyra daemon (pid ${process.pid}) escutando em ${d.servidor.endereco.endereco}${d.servidor.endereco.porta ? `:${d.servidor.endereco.porta}` : ''}`);
+  for (const sinal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sinal, () => void d.parar());
+});
+daemon.command('start').description('inicia em segundo plano').action(async () => {
+  const c = await garantirDaemon(appPaths());
+  const r = await c.chamar<{ pid: number }>('ping');
+  c.fechar();
+  console.log(`daemon rodando (pid ${r.pid}).`);
+});
+daemon.command('stop').description('para o daemon (tarefas em andamento voltam para a fila)').action(async () => {
+  const c = await conectarDaemon(appPaths());
+  if (!c) return console.log('daemon não está rodando.');
+  await c.chamar('parar');
+  c.fechar();
+  console.log('daemon parando.');
+});
+daemon.command('status').description('estado do daemon').action(async () => {
+  const paths = appPaths();
+  const c = await conectarDaemon(paths);
+  if (!c) return console.log('daemon parado.');
+  const r = await c.chamar<{ pid: number; emExecucao: number[] }>('ping');
+  c.fechar();
+  const e = lerEstado(paths);
+  console.log(`daemon rodando · pid ${r.pid} · ${e?.endereco.tipo} · desde ${e?.iniciadoEm} · em execução: ${r.emExecucao.map((i) => `#${i}`).join(', ') || 'nenhuma'}`);
+});
 
 const hook = programa.command('hook', { hidden: true });
 hook.command('pre-tool').action(async () => {
@@ -125,32 +210,31 @@ hook.command('pre-tool').action(async () => {
 async function comContexto(fn: (ctx: Contexto) => Promise<void>): Promise<void> {
   const ctx = criarContexto();
   try {
-    const orfas = recuperarOrfas(ctx);
-    if (orfas.length) console.log(cor.amarelo(`Tarefas interrompidas marcadas como falhou: ${orfas.map((i) => `#${i}`).join(', ')} (worktrees preservados).`));
     await fn(ctx);
   } finally {
     ctx.db.close();
   }
 }
 
+async function comDaemon(fn: (c: ClienteRpc) => Promise<void>): Promise<void> {
+  const c = await garantirDaemon(appPaths());
+  try {
+    await fn(c);
+  } finally {
+    c.fechar();
+  }
+}
+
+const num = (id: string) => Number(id.replace(/^#/, ''));
+
 function obter(ctx: Contexto, id: string): Tarefa {
-  const t = ctx.repos.tarefas.obter(Number(id.replace(/^#/, '')));
+  const t = ctx.repos.tarefas.obter(num(id));
   if (!t) throw new Error(`Tarefa ${id} não existe`);
   return t;
 }
 
-async function enviar(ctx: Contexto, pedido: string, cwd: string, executor?: string): Promise<void> {
-  const s = process.stdout.isTTY ? p.spinner() : { start: (m: string) => console.log(cor.fraco(m)), stop: (m: string) => console.log(cor.fraco(m)) };
-  s.start('Interpretando o pedido');
-  let r = await processarMensagem(ctx, pedido, cwd).catch((e: Error) => {
-    s.stop('Falha no roteador');
-    throw e;
-  });
-  s.stop('Pedido interpretado');
-
-  if (r.tipo === 'tarefa_criada' && executor && executor !== r.tarefa.executor) {
-    r = { ...r, tarefa: ctx.repos.tarefas.atualizar(r.tarefa.id, { executor }) };
-  }
+/** Mostra o resultado e devolve o id da tarefa afetada (se houver). */
+function mostrarResultado(r: ResultadoMensagem): number | undefined {
   switch (r.tipo) {
     case 'texto':
       console.log(r.pergunta ? cor.amarelo(`? ${r.texto}`) : r.texto);
@@ -159,78 +243,104 @@ async function enviar(ctx: Contexto, pedido: string, cwd: string, executor?: str
       console.log(r.mensagem);
       return;
     case 'status':
-      if (!r.tarefas.length) return console.log('Nenhuma tarefa aberta.');
-      for (const t of r.tarefas) console.log(`#${t.id} [${corStatus(t.status)}] ${t.titulo}${t.resultado ? ` — ${t.resultado}` : ''}`);
+      if (!r.tarefas.length) console.log('Nenhuma tarefa aberta.');
+      for (const t of r.tarefas) console.log(`#${t.id} [${corStatus(t)}] ${t.titulo}${t.resultado ? ` — ${t.resultado}` : ''}`);
       return;
     case 'cancelada':
       console.log(`Tarefa #${r.tarefa.id} cancelada.`);
       return;
-    case 'complemento': {
-      const t = r.tarefa;
-      console.log(`Complemento adicionado à tarefa #${t.id} (${t.titulo}).`);
-      if (t.status === 'ativa') return console.log('O agente está rodando; o complemento será entregue na próxima etapa.');
-      if (t.status === 'em_integracao') return console.log('A tarefa está em integração; o complemento fica na fila.');
-      await rodarAgente(ctx, t);
-      return;
-    }
+    case 'complemento':
+      console.log(`Complemento entregue à tarefa #${r.tarefa.id} (${r.tarefa.titulo}).`);
+      console.log(cor.fraco(r.tarefa.status === 'ativa' ? 'O agente recebe na próxima etapa.' : 'A tarefa voltou para a fila.'));
+      return r.tarefa.id;
     case 'tarefa_criada': {
       const t = r.tarefa;
       console.log(`${cor.verde('✓')} Tarefa #${t.id} criada: ${cor.negrito(t.titulo)}`);
       console.log(`  branch ${t.branch_tarefa} (base ${t.branch_base}) · stack: ${descreverStack(stackDaTarefa(t))}`);
-      console.log(`  executor ${t.executor} · modelo ${t.modelo} · worktree ${t.worktree_dir}`);
-      await rodarAgente(ctx, t);
-      return;
+      console.log(`  executor ${t.executor} · modelo ${t.modelo}`);
+      console.log(cor.fraco(`  acompanhe: yy logs ${t.id} -f`));
+      return t.id;
     }
   }
 }
 
-async function rodarAgente(ctx: Contexto, t: Tarefa): Promise<void> {
-  const controle = new AbortController();
-  const aoInterromper = () => {
-    console.log(cor.amarelo('\nInterrompendo o agente...'));
-    controle.abort();
-  };
-  process.once('SIGINT', aoInterromper);
-  console.log(cor.fraco(`  agente da tarefa #${t.id} trabalhando (Ctrl+C interrompe)\n`));
-  try {
-    const final = await executarTarefa(ctx, t.id, { confirmar: confirmarNoTerminal, onEvento: mostrarEvento, signal: controle.signal });
-    console.log();
-    if (final.status === 'aguardando_merge') {
-      console.log(`${cor.verde('✓')} Tarefa #${final.id} pronta para integração (${final.branch_tarefa}).`);
-      if (final.resumo_agente) console.log(`\n${final.resumo_agente}`);
-      console.log(cor.fraco(`\nRevise com: ybyra diff ${final.id}`));
-    } else if (final.status === 'pendente') {
-      console.log(cor.amarelo(`? ${final.resultado}`));
-      console.log(cor.fraco(`Responda com: ybyra "sua resposta sobre a tarefa #${final.id}"`));
-    } else {
-      console.log(cor.vermelho(`✗ Tarefa #${final.id}: ${final.status} — ${final.resultado ?? ''}`));
-    }
-  } finally {
-    process.off('SIGINT', aoInterromper);
+/** Segue os eventos de uma tarefa até ela parar, respondendo confirmações neste terminal. */
+async function acompanhar(c: ClienteRpc, id: number): Promise<void> {
+  const parada = (t: Tarefa) => !['ativa'].includes(t.status) && !(t.status === 'pendente' && t.na_fila);
+  await new Promise<void>((resolve) => {
+    let fila = Promise.resolve();
+    const off = c.aoEvento((nome, dados) => {
+      fila = fila.then(async () => {
+        if (nome === 'agente.evento') {
+          const d = dados as MapaEventos['agente.evento'];
+          mostrarLinha({ em: new Date().toISOString(), tipo: d.evento.tipo, texto: d.evento.conteudo });
+        } else if (nome === 'confirmacao.pedida') {
+          await perguntarConfirmacao(c, dados as ConfirmacaoPendente);
+        } else if (nome === 'tarefa.status') {
+          const d = dados as MapaEventos['tarefa.status'];
+          mostrarLinha({ em: new Date().toISOString(), tipo: 'status', texto: `${d.de} → ${d.para}${d.motivo ? ` (${d.motivo})` : ''}` });
+          const { tarefa } = await c.chamar<{ tarefa: Tarefa }>('obter', { taskId: id });
+          if (parada(tarefa)) {
+            off();
+            resumoFinal(tarefa);
+            resolve();
+          }
+        }
+      });
+    });
+    c.aoFechar(() => resolve());
+    void (async () => {
+      await c.chamar('assinar', { taskId: id });
+      const { tarefa, confirmacoes } = await c.chamar<{ tarefa: Tarefa; confirmacoes: ConfirmacaoPendente[] }>('obter', { taskId: id });
+      for (const x of confirmacoes) await perguntarConfirmacao(c, x);
+      if (parada(tarefa)) {
+        off();
+        resumoFinal(tarefa);
+        resolve();
+      }
+    })();
+  });
+}
+
+function resumoFinal(t: Tarefa): void {
+  console.log();
+  if (t.status === 'aguardando_merge') {
+    console.log(`${cor.verde('✓')} Tarefa #${t.id} pronta para integração (${t.branch_tarefa}).`);
+    if (t.resumo_agente) console.log(`\n${t.resumo_agente}`);
+    console.log(cor.fraco(`\nRevise com: yy diff ${t.id}`));
+  } else if (t.status === 'pendente') {
+    console.log(cor.amarelo(`? ${t.resultado ?? 'aguardando você'}`));
+    console.log(cor.fraco(`Responda com: yy continuar ${t.id} "sua resposta"`));
+  } else {
+    console.log(cor.vermelho(`✗ Tarefa #${t.id}: ${t.status}${t.resultado ? ` — ${t.resultado}` : ''}`));
   }
 }
 
-const confirmarNoTerminal: Confirmador = async ({ comando, motivo, taskId }) => {
-  if (!process.stdin.isTTY) return false;
-  const r = await p.confirm({ message: `Tarefa #${taskId} quer executar:\n  ${comando}\n  motivo: ${motivo}\nPermitir?`, initialValue: false });
-  return r === true;
-};
-
-function mostrarEvento(e: EventoAgente): void {
-  const linha = e.conteudo.split('\n')[0]!.slice(0, 160);
-  if (e.tipo === 'ferramenta') console.log(cor.fraco(`  › ${linha}`));
-  else if (e.tipo === 'aviso' || e.tipo === 'bloqueio') console.log(cor.amarelo(`  ! ${linha}`));
-  else console.log(`  ${linha}`);
+async function perguntarConfirmacao(c: ClienteRpc, x: ConfirmacaoPendente): Promise<void> {
+  if (!process.stdin.isTTY) {
+    console.log(cor.amarelo(`! confirmação pendente [${x.id}] #${x.taskId}: ${x.comando} (${x.motivo}) — responda com: yy confirmar ${x.id}`));
+    return;
+  }
+  const r = await p.confirm({ message: `Tarefa #${x.taskId} quer executar:\n  ${x.comando}\n  motivo: ${x.motivo}\nPermitir?`, initialValue: false });
+  await c.chamar('confirmar', { id: x.id, permitir: r === true }).catch(() => console.log(cor.fraco('(já respondida)')));
 }
 
-function corStatus(s: string): string {
+function mostrarLinha(l: LinhaLog): void {
+  const hora = cor.fraco(l.em.slice(11, 19));
+  const texto = l.texto.split('\n')[0]!.slice(0, 160);
+  if (l.tipo === 'ferramenta') console.log(`${hora} ${cor.fraco(`› ${texto}`)}`);
+  else if (['aviso', 'bloqueio', 'confirmacao'].includes(l.tipo)) console.log(`${hora} ${cor.amarelo(`! ${texto}`)}`);
+  else if (l.tipo === 'status' || l.tipo === 'criada') console.log(`${hora} ${cor.ciano(texto)}`);
+  else console.log(`${hora} ${texto}`);
+}
+
+function corStatus(t: Pick<Tarefa, 'status' | 'na_fila'>): string {
+  const s = t.status === 'pendente' && t.na_fila ? 'na fila' : t.status;
   if (s === 'aguardando_merge' || s === 'concluida') return cor.verde(s);
   if (s === 'falhou') return cor.vermelho(s);
   if (s === 'ativa') return cor.ciano(s);
   return cor.amarelo(s);
 }
-
-export { criarTarefa };
 
 programa.parseAsync(process.argv).catch((e: Error) => {
   console.error(cor.vermelho(`erro: ${e.message}`));
