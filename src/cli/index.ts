@@ -9,16 +9,21 @@ import { LogTarefas, type LinhaLog } from '../app/logTarefas.js';
 import type { ConfirmacaoPendente } from '../app/confirmacoes.js';
 import type { MapaEventos } from '../app/eventos.js';
 import { hookPreTool } from './hook.js';
+import { modoInterativo } from './interativo.js';
+import { instalarAutostart, removerAutostart, statusAutostart } from '../infra/platform/autostart.js';
 import { rodarServidorMcp } from '../mcp/servidor.js';
 import { contextoSessao } from '../mcp/sessao.js';
 import { git } from '../infra/git/git.js';
 import { appPaths } from '../infra/platform/paths.js';
-import { garantirDaemon, conectarDaemon } from '../daemon/cliente.js';
+import { argvProprio, garantirDaemon, conectarDaemon } from '../daemon/cliente.js';
 import { iniciarDaemon } from '../daemon/daemon.js';
 import { lerEstado } from '../daemon/estado.js';
 import type { ClienteRpc } from '../infra/rpc.js';
 import type { Integracao, Tarefa } from '../domain/tipos.js';
 import { lerStdin, fmtCusto, tabela, cor } from './saida.js';
+import {
+  mostrarResultado, perguntarConfirmacao, mostrarLinha, corStatus, mostrarIntegracao, corStatusIntegracao, acompanhar, acompanharIntegracao,
+} from './apresentacao.js';
 
 const programa = new Command();
 programa
@@ -33,8 +38,7 @@ programa
   .action(async (partes: string[], opts: { executor?: string; dir?: string; esperar?: boolean }) => {
     const pedido = partes.join(' ').trim();
     if (!pedido) {
-      programa.outputHelp();
-      console.log('\nO modo interativo chega na fase 4.');
+      await comDaemon((c) => modoInterativo({ cliente: c, cwd: path.resolve(opts.dir ?? process.cwd()) }));
       return;
     }
     await comDaemon(async (c) => {
@@ -282,6 +286,25 @@ daemon.command('status').description('estado do daemon').action(async () => {
   console.log(`daemon rodando · pid ${r.pid} · ${e?.endereco.tipo} · desde ${e?.iniciadoEm} · em execução: ${r.emExecucao.map((i) => `#${i}`).join(', ') || 'nenhuma'}`);
 });
 
+daemon
+  .command('autostart')
+  .description('inicia o daemon no login (systemd --user no Linux, tarefa agendada no Windows)')
+  .option('-r, --remover', 'desliga o início automático')
+  .option('-s, --status', 'mostra o estado')
+  .action(async (o: { remover?: boolean; status?: boolean }) => {
+    if (o.status) return console.log(`autostart: ${await statusAutostart()}`);
+    if (o.remover) return console.log(`autostart desligado: ${(await removerAutostart()).detalhe}`);
+    const { exe, args } = argvProprio('daemon');
+    const env: Record<string, string> = {};
+    if (process.platform !== 'win32') {
+      // O serviço não herda o shell: leva PATH (para achar o claude/git) e YBYRA_HOME.
+      for (const k of ['PATH', 'YBYRA_HOME']) if (process.env[k]) env[k] = process.env[k]!;
+    }
+    const r = await instalarAutostart({ exe, args, env });
+    console.log(`${cor.verde('✓')} autostart ligado via ${r.mecanismo}: ${r.detalhe}`);
+    console.log(cor.fraco('Chaves de API não são copiadas para o serviço: use secrets.toml (permissão 600) se usar os executores por API.'));
+  });
+
 programa
   .command('mcp')
   .description('servidor MCP (stdio) para sessões do Claude Code')
@@ -335,163 +358,14 @@ function obter(ctx: Contexto, id: string): Tarefa {
   return t;
 }
 
-/** Mostra o resultado e devolve o id da tarefa afetada (se houver). */
-function mostrarResultado(r: ResultadoMensagem): number | undefined {
-  switch (r.tipo) {
-    case 'texto':
-      console.log(r.pergunta ? cor.amarelo(`? ${r.texto}`) : r.texto);
-      return;
-    case 'integrar':
-      console.log(r.mensagem);
-      if (r.integracaoId) console.log(cor.fraco(`acompanhe: yy integracao ${r.integracaoId} -f`));
-      return;
-    case 'status':
-      if (!r.tarefas.length) console.log('Nenhuma tarefa aberta.');
-      for (const t of r.tarefas) console.log(`#${t.id} [${corStatus(t)}] ${t.titulo}${t.resultado ? ` — ${t.resultado}` : ''}`);
-      return;
-    case 'cancelada':
-      console.log(`Tarefa #${r.tarefa.id} cancelada.`);
-      return;
-    case 'complemento':
-      console.log(`Complemento entregue à tarefa #${r.tarefa.id} (${r.tarefa.titulo}).`);
-      console.log(cor.fraco(r.tarefa.status === 'ativa' ? 'O agente recebe na próxima etapa.' : 'A tarefa voltou para a fila.'));
-      return r.tarefa.id;
-    case 'tarefa_criada': {
-      const t = r.tarefa;
-      console.log(`${cor.verde('✓')} Tarefa #${t.id} criada: ${cor.negrito(t.titulo)}`);
-      console.log(`  branch ${t.branch_tarefa} (base ${t.branch_base}) · stack: ${descreverStack(stackDaTarefa(t))}`);
-      console.log(`  executor ${t.executor} · modelo ${t.modelo}`);
-      console.log(cor.fraco(`  acompanhe: yy logs ${t.id} -f`));
-      return t.id;
-    }
-  }
-}
 
-/** Segue os eventos de uma tarefa até ela parar, respondendo confirmações neste terminal. */
-async function acompanhar(c: ClienteRpc, id: number): Promise<void> {
-  const parada = (t: Tarefa) => !['ativa'].includes(t.status) && !(t.status === 'pendente' && t.na_fila);
-  await new Promise<void>((resolve) => {
-    let fila = Promise.resolve();
-    const off = c.aoEvento((nome, dados) => {
-      fila = fila.then(async () => {
-        if (nome === 'agente.evento') {
-          const d = dados as MapaEventos['agente.evento'];
-          mostrarLinha({ em: new Date().toISOString(), tipo: d.evento.tipo, texto: d.evento.conteudo });
-        } else if (nome === 'confirmacao.pedida') {
-          await perguntarConfirmacao(c, dados as ConfirmacaoPendente);
-        } else if (nome === 'tarefa.status') {
-          const d = dados as MapaEventos['tarefa.status'];
-          mostrarLinha({ em: new Date().toISOString(), tipo: 'status', texto: `${d.de} → ${d.para}${d.motivo ? ` (${d.motivo})` : ''}` });
-          const { tarefa } = await c.chamar<{ tarefa: Tarefa }>('obter', { taskId: id });
-          if (parada(tarefa)) {
-            off();
-            resumoFinal(tarefa);
-            resolve();
-          }
-        }
-      });
-    });
-    c.aoFechar(() => resolve());
-    void (async () => {
-      await c.chamar('assinar', { taskId: id });
-      const { tarefa, confirmacoes } = await c.chamar<{ tarefa: Tarefa; confirmacoes: ConfirmacaoPendente[] }>('obter', { taskId: id });
-      for (const x of confirmacoes) await perguntarConfirmacao(c, x);
-      if (parada(tarefa)) {
-        off();
-        resumoFinal(tarefa);
-        resolve();
-      }
-    })();
-  });
-}
 
-async function acompanharIntegracao(c: ClienteRpc, id: number): Promise<void> {
-  await new Promise<void>((resolve) => {
-    let fila = Promise.resolve();
-    const off = c.aoEvento((nome, dados) => {
-      fila = fila.then(async () => {
-        if (nome === 'integracao.evento') {
-          const d = dados as MapaEventos['integracao.evento'];
-          mostrarLinha({ em: new Date().toISOString(), tipo: d.evento.tipo, texto: d.evento.conteudo });
-        } else if (nome === 'confirmacao.pedida') {
-          await perguntarConfirmacao(c, dados as ConfirmacaoPendente);
-        } else if (nome === 'integracao.status') {
-          const d = dados as MapaEventos['integracao.status'];
-          mostrarLinha({ em: new Date().toISOString(), tipo: 'status', texto: `${d.status}${d.etapa ? `: ${d.etapa}` : ''}` });
-          if (d.status !== 'em_andamento') {
-            off();
-            const { integracao } = await c.chamar<{ integracao: Integracao }>('obter_integracao', { id });
-            mostrarIntegracao(integracao);
-            resolve();
-          }
-        }
-      });
-    });
-    c.aoFechar(() => resolve());
-    void (async () => {
-      await c.chamar('assinar', {});
-      const { integracao } = await c.chamar<{ integracao: Integracao }>('obter_integracao', { id });
-      if (integracao.status !== 'em_andamento') {
-        off();
-        mostrarIntegracao(integracao);
-        resolve();
-      }
-    })();
-  });
-}
 
-function mostrarIntegracao(i: Integracao): void {
-  console.log(`\n[${corStatusIntegracao(i.status)}]`);
-  if (i.resumo) console.log(i.resumo);
-  if (i.status === 'aguardando_aprovacao') console.log(cor.fraco(`\naprove com: yy aprovar ${i.id} · descarte com: yy descartar ${i.id}`));
-}
 
-function corStatusIntegracao(s: string): string {
-  if (s === 'aprovada') return cor.verde(s);
-  if (s === 'aguardando_aprovacao') return cor.ciano(s);
-  if (s === 'falhou') return cor.vermelho(s);
-  return cor.amarelo(s);
-}
 
-function resumoFinal(t: Tarefa): void {
-  console.log();
-  if (t.status === 'aguardando_merge') {
-    console.log(`${cor.verde('✓')} Tarefa #${t.id} pronta para integração (${t.branch_tarefa}).`);
-    if (t.resumo_agente) console.log(`\n${t.resumo_agente}`);
-    console.log(cor.fraco(`\nRevise com: yy diff ${t.id}`));
-  } else if (t.status === 'pendente') {
-    console.log(cor.amarelo(`? ${t.resultado ?? 'aguardando você'}`));
-    console.log(cor.fraco(`Responda com: yy continuar ${t.id} "sua resposta"`));
-  } else {
-    console.log(cor.vermelho(`✗ Tarefa #${t.id}: ${t.status}${t.resultado ? ` — ${t.resultado}` : ''}`));
-  }
-}
 
-async function perguntarConfirmacao(c: ClienteRpc, x: ConfirmacaoPendente): Promise<void> {
-  if (!process.stdin.isTTY) {
-    console.log(cor.amarelo(`! confirmação pendente [${x.id}] #${x.taskId}: ${x.comando} (${x.motivo}) — responda com: yy confirmar ${x.id}`));
-    return;
-  }
-  const r = await p.confirm({ message: `Tarefa #${x.taskId} quer executar:\n  ${x.comando}\n  motivo: ${x.motivo}\nPermitir?`, initialValue: false });
-  await c.chamar('confirmar', { id: x.id, permitir: r === true }).catch(() => console.log(cor.fraco('(já respondida)')));
-}
 
-function mostrarLinha(l: LinhaLog): void {
-  const hora = cor.fraco(l.em.slice(11, 19));
-  const texto = l.texto.split('\n')[0]!.slice(0, 160);
-  if (l.tipo === 'ferramenta') console.log(`${hora} ${cor.fraco(`› ${texto}`)}`);
-  else if (['aviso', 'bloqueio', 'confirmacao'].includes(l.tipo)) console.log(`${hora} ${cor.amarelo(`! ${texto}`)}`);
-  else if (l.tipo === 'status' || l.tipo === 'criada') console.log(`${hora} ${cor.ciano(texto)}`);
-  else console.log(`${hora} ${texto}`);
-}
 
-function corStatus(t: Pick<Tarefa, 'status' | 'na_fila'>): string {
-  const s = t.status === 'pendente' && t.na_fila ? 'na fila' : t.status;
-  if (s === 'aguardando_merge' || s === 'concluida') return cor.verde(s);
-  if (s === 'falhou') return cor.vermelho(s);
-  if (s === 'ativa') return cor.ciano(s);
-  return cor.amarelo(s);
-}
 
 programa.parseAsync(process.argv).catch((e: Error) => {
   console.error(cor.vermelho(`erro: ${e.message}`));
