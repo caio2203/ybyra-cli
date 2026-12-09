@@ -37,6 +37,7 @@ export function montarBrief(d: DadosBrief): string {
       : d.stack.ignorar.length
         ? `- Ignore os diretórios: ${d.stack.ignorar.join(', ')}.`
         : '',
+    cmd_preparar: ou(d.stack.comandos.preparar ?? '', '(não definido)'),
     cmd_build: ou(d.stack.comandos.build, '(não definido)'),
     cmd_test: semStack || !d.stack.comandos.test ? '(não definido: descubra e pergunte antes de rodar)' : d.stack.comandos.test,
     cmd_lint: ou(d.stack.comandos.lint, '(não definido)'),

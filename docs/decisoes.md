@@ -213,3 +213,9 @@ Formato: contexto · decisão · alternativas · motivo.
 ## D-037: Instalação pelo clone enquanto o npm não sai
 - **Decisão:** até o pacote ser publicado no npm, a instalação documentada é clonar o repositório, rodar `npm install && npm pack` e instalar o `.tgz` gerado com `npm install -g`. Isso substitui a instalação pelo GitHub de D-020, que falhava porque, em modo global, o npm não compila uma dependência git (`tsc` não encontrado). O lançador do plugin e o README indicam esse caminho.
 - **Pendente:** publicar no npm (`npm install -g ybyra-cli`). A conta foi criada, mas está suspensa temporariamente depois da ativação do 2FA.
+
+## D-038: Dependências no worktree e culpa na integração
+- **Problema:** worktrees nascem sem `node_modules`. A verificação da integração falhava (`tsc: command not found`) em qualquer projeto Node, a busca pela causa culpava a tarefa e o relatório não mostrava a saída.
+- **Decisão:** os detectores ganham o comando `preparar` (por lockfile: `npm ci`, `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile`, `bun install --frozen-lockfile`; sem lockfile, `npm install --no-package-lock`), configurável em `.ybyra.toml`. A verificação roda `preparar` antes de build, lint e testes; o brief e o prompt de integração o informam ao agente. Antes de culpar uma tarefa, a integração verifica a base sozinha; se a base falha, a falha é do ambiente ou da base e nenhuma tarefa é devolvida. O relatório inclui o final da saída de cada etapa que falhou.
+- **Alternativa descartada:** ligar o `node_modules` do repositório principal ao worktree (link simbólico ou junction). É instantâneo, mas um `npm install` no worktree alteraria as dependências do diretório do desenvolvedor, e não acompanha tarefas que mudam dependências.
+- **Custo:** cada verificação instala as dependências (com o cache do npm, segundos). Na busca pela causa, uma instalação por commit verificado.

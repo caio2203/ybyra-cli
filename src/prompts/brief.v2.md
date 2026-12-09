@@ -23,6 +23,7 @@
 {{restricoes_extra}}
 
 ## Comandos do projeto
+- Dependências (o worktree nasce sem elas): {{cmd_preparar}}
 - Build: {{cmd_build}}
 - Testes: {{cmd_test}}
 - Lint: {{cmd_lint}}

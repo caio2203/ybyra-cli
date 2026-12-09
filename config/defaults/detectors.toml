@@ -1,6 +1,7 @@
 # Detectores de stack. Editável sem recompilar: copie para o diretório de config do ybyra
 # (detectors.toml lá substitui este). Ordem = prioridade quando vários casam.
-# Campos: nome, linguagem, arquivos (nomes exatos ou globs simples *.ext), build, test, lint, ignorar.
+# Campos: nome, linguagem, arquivos (nomes exatos ou globs simples *.ext), preparar, build, test, lint, ignorar.
+# preparar instala as dependências num worktree novo (que nasce sem elas) e não deve alterar arquivos versionados.
 # [[detector.variante]] troca comandos quando um arquivo extra existe (ex.: lockfile).
 
 [[detector]]
@@ -25,22 +26,32 @@ ignorar = ["target"]
 nome = "node"
 linguagem = "JavaScript/TypeScript"
 arquivos = ["package.json"]
+preparar = "npm install --no-package-lock --no-audit --no-fund"
 build = "npm run build --if-present"
 test = "npm test"
 lint = "npm run lint --if-present"
 ignorar = ["node_modules", "dist", "build", "coverage"]
   [[detector.variante]]
+  quando = "package-lock.json"
+  preparar = "npm ci --no-audit --no-fund"
+  [[detector.variante]]
+  quando = "npm-shrinkwrap.json"
+  preparar = "npm ci --no-audit --no-fund"
+  [[detector.variante]]
   quando = "pnpm-lock.yaml"
+  preparar = "pnpm install --frozen-lockfile"
   build = "pnpm run --if-present build"
   test = "pnpm test"
   lint = "pnpm run --if-present lint"
   [[detector.variante]]
   quando = "yarn.lock"
+  preparar = "yarn install --frozen-lockfile"
   build = "yarn run build"
   test = "yarn test"
   lint = "yarn run lint"
   [[detector.variante]]
   quando = "bun.lock"
+  preparar = "bun install --frozen-lockfile"
   build = "bun run build"
   test = "bun test"
   lint = "bun run lint"

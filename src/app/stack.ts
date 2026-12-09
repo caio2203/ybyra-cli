@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { defaultFile } from '../infra/config/load.js';
 
 const Comandos = z.object({
+  /** Instala dependências antes do build (worktrees nascem sem elas). */
+  preparar: z.string().optional(),
   build: z.string().optional(),
   test: z.string().optional(),
   lint: z.string().optional(),
@@ -37,7 +39,7 @@ export interface StackDetectada {
   /** Nomes dos detectores que casaram, por prioridade. Vazio = sem detecção. */
   stacks: string[];
   linguagens: string[];
-  comandos: { build: string; test: string; lint: string };
+  comandos: { preparar?: string; build: string; test: string; lint: string };
   ignorar: string[];
   permitidos: string[];
   /** Origem dos comandos: detecção automática, arquivo do projeto, ou nenhuma. */
@@ -85,9 +87,9 @@ export function detectarStack(dir: string, detectores: Detector[], so = soAtual(
   };
   const principal = casados[0];
   if (principal) {
-    let cmd = { build: principal.build ?? '', test: principal.test ?? '', lint: principal.lint ?? '' };
+    let cmd = { preparar: principal.preparar ?? '', build: principal.build ?? '', test: principal.test ?? '', lint: principal.lint ?? '' };
     for (const v of principal.variante) {
-      if (casa(arquivos, v.quando)) cmd = { build: v.build ?? cmd.build, test: v.test ?? cmd.test, lint: v.lint ?? cmd.lint };
+      if (casa(arquivos, v.quando)) cmd = { preparar: v.preparar ?? cmd.preparar, build: v.build ?? cmd.build, test: v.test ?? cmd.test, lint: v.lint ?? cmd.lint };
     }
     base.comandos = cmd;
   }
@@ -104,10 +106,11 @@ function aplicarProjeto(dir: string, s: StackDetectada, so: z.infer<typeof SO>):
   const geral = p.comandos ?? {};
   const porSo = geral[so] ?? {};
   const pick = (k: 'build' | 'test' | 'lint') => porSo[k] ?? geral[k] ?? s.comandos[k];
+  const preparar = porSo.preparar ?? geral.preparar ?? s.comandos.preparar;
   return {
     ...s,
     stacks: p.stack ? [p.stack, ...s.stacks.filter((x) => x !== p.stack)] : s.stacks,
-    comandos: { build: pick('build'), test: pick('test'), lint: pick('lint') },
+    comandos: { ...(preparar ? { preparar } : {}), build: pick('build'), test: pick('test'), lint: pick('lint') },
     ignorar: p.ignorar ?? s.ignorar,
     permitidos: p.permitidos ?? [],
     origem: 'projeto',

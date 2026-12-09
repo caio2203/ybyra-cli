@@ -30,12 +30,13 @@ type AcaoTarefa = (e: ExecucaoAgente) => void;
 type AcaoIntegracao = (e: ExecucaoAgente) => Partial<ResumoAgente> | null;
 
 /** Cria um repositório com N tarefas prontas (aguardando_merge), cada uma aplicando sua ação. */
-async function cenario(acoes: AcaoTarefa[], integracao: AcaoIntegracao = () => ({}), config: Record<string, unknown> = {}) {
+async function cenario(acoes: AcaoTarefa[], integracao: AcaoIntegracao = () => ({}), config: Record<string, unknown> = {}, arquivos: Record<string, string> = {}) {
   const repo = criarRepo({
     'README.md': '# app\n',
     'verifica.js': VERIFICA,
     '.ybyra.toml': '[comandos]\ntest = "node verifica.js"\n',
     'app.txt': 'linha 1\nlinha 2\nlinha 3\n',
+    ...arquivos,
   });
   const exec = new ExecutorMock((e) => {
     if (e.chave?.startsWith('integracao-')) return integracao(e);
@@ -170,6 +171,21 @@ describe('integração (fase 3)', () => {
     expect(g(repo, 'rev-parse', 'main')).toBe(mainAntes);
     expect(devolvidas.map((d) => d.taskId)).toEqual([2]);
     expect(devolvidas[0]!.texto).toContain('QUEBRA encontrada');
+    expect(status(ctx, 1)).toBe('aguardando_merge');
+  });
+
+  it('base já quebrada: não culpa nenhuma tarefa e mostra a saída da verificação', async () => {
+    const { repo, ctx, integrar, devolvidas } = await cenario(
+      [(e) => escrever(e.worktreeDir, { 'ok.txt': 'tudo certo\n' })], () => ({}), {}, { 'app.txt': 'QUEBRA\n' },
+    );
+    const mainAntes = g(repo, 'rev-parse', 'main');
+    const i = await integrar();
+    expect(i.status).toBe('falhou');
+    expect(i.culpado).toBeNull();
+    expect(i.resumo).toContain('falha também na main sem nenhuma tarefa');
+    expect(i.resumo).toContain('QUEBRA encontrada');
+    expect(devolvidas).toEqual([]);
+    expect(g(repo, 'rev-parse', 'main')).toBe(mainAntes);
     expect(status(ctx, 1)).toBe('aguardando_merge');
   });
 

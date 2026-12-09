@@ -6,7 +6,7 @@ import type { Confirmador, ResumoAgente } from '../../ports/executor.js';
 import { mudarStatus, registrarUso } from '../tarefas.js';
 import { detectarStack, type StackDetectada } from '../stack.js';
 import { analisarConflitosLogicos, ordemIntegracao, type Achado } from './analise.js';
-import { verificar, descreverVerificacao, type ResultadoVerificacao } from './verificacao.js';
+import { verificar, descreverVerificacao, type Etapa, type ResultadoVerificacao } from './verificacao.js';
 import { prompt, renderizar } from '../../prompts/index.js';
 import { git, gitOut } from '../../infra/git/git.js';
 import { dirWorktree, raizRepo, removerWorktree, temAlteracoes, commitTudo } from '../../infra/git/repo.js';
@@ -179,7 +179,7 @@ export async function executarIntegracao(ctx: Contexto, id: number, o: OpcoesInt
       id, etapa: titulo, branch: integ.branch_integracao, base: integ.branch_base,
       tarefas: descreverTarefas(ctx, analise.ordem), analise: descreverAnalise(analise), instrucoes,
       memoria: ctx.config.memoria.ativa ? secaoMemoriaBrief(recuperar(ctx, integ.repo_dir, analise.ordem.map((t) => ctx.repos.tarefas.obter(t)!.titulo).join(' '), ctx.config.memoria.itens_brief), []) : '',
-      cmd_build: stack.comandos.build || '(não definido)', cmd_test: stack.comandos.test || '(não definido)', cmd_lint: stack.comandos.lint || '(não definido)',
+      cmd_preparar: stack.comandos.preparar || '(não definido)', cmd_build: stack.comandos.build || '(não definido)', cmd_test: stack.comandos.test || '(não definido)', cmd_lint: stack.comandos.lint || '(não definido)',
     });
     const exec = ctx.executor(ctx.config.integracao.executor ?? ctx.config.executor.padrao);
     const r = await exec.executar({
@@ -270,6 +270,9 @@ export async function executarIntegracao(ctx: Contexto, id: number, o: OpcoesInt
     let v = await verificar(dir, stack, shell, { timeoutMs, signal: o.signal });
     if (!v.ok) {
       const culpado = await localizarCulpado(ctx, dir, integ, merges, stack, shell, timeoutMs, o.signal);
+      if (culpado.base) {
+        return falhar(`a verificação falha também na ${integ.branch_base} sem nenhuma tarefa: o problema é do ambiente ou da própria base, não das tarefas`, null, v);
+      }
       if (culpado.taskId !== null && culpado.sozinha) {
         const falha = v.passos.find((p) => !p.ok)!;
         return devolverEFalhar(
@@ -332,6 +335,8 @@ interface Culpado {
   taskId: number | null;
   /** A branch da tarefa falha também isoladamente. */
   sozinha: boolean;
+  /** A base, sem nenhuma tarefa, já falha: ambiente ou base quebrados. */
+  base?: boolean;
 }
 
 /** Reexecuta a verificação em cada commit de merge para achar a primeira tarefa que quebra. */
@@ -340,8 +345,10 @@ async function localizarCulpado(
   stack: StackDetectada, shell: Shell, timeoutMs: number, signal?: AbortSignal,
 ): Promise<Culpado> {
   etapa(ctx, integ.id, 'localizando a tarefa que causou a falha');
-  const etapas: Array<'build' | 'test'> = ['build', 'test'];
+  const etapas: Etapa[] = ['preparar', 'build', 'test'];
   try {
+    await git(dir, ['checkout', '-q', '--detach', integ.base_sha!]);
+    if (!(await verificar(dir, stack, shell, { etapas, timeoutMs, signal })).ok) return { taskId: null, sozinha: false, base: true };
     for (const m of merges) {
       await git(dir, ['checkout', '-q', '--detach', m.sha]);
       const v = await verificar(dir, stack, shell, { etapas, timeoutMs, signal });

@@ -29,7 +29,7 @@ Para cada uma: o objetivo pedido e o resumo do que o agente fez.
   preencha "devolver" com o taskId e instruções claras para o agente original. Atenção:
   devolver encerra esta integração como falha (a base não muda) e a tarefa volta para a fila.
   Use só quando o ajuste local não for razoável.
-- Rode os comandos do projeto (build: {{cmd_build}} · testes: {{cmd_test}} · lint: {{cmd_lint}}).
+- Rode os comandos do projeto (dependências: {{cmd_preparar}} · build: {{cmd_build}} · testes: {{cmd_test}} · lint: {{cmd_lint}}).
   O sistema roda a verificação de novo depois de você; informe o resultado real.
 - Em "criterios", avalie se cada tarefa ainda cumpre o objetivo pedido acima, com uma
   observação curta quando não cumprir.
