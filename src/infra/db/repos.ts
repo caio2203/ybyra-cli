@@ -117,6 +117,15 @@ export interface RegistroUso {
   integracaoId?: number | undefined;
 }
 
+export type AgrupamentoCusto = 'dia' | 'modelo' | 'tarefa' | 'integracao' | 'papel';
+export interface LinhaCusto {
+  chave: string;
+  chamadas: number;
+  entrada: number;
+  saida: number;
+  custo: number;
+}
+
 export class UsoRepo {
   constructor(private readonly db: Db) {}
 
@@ -125,6 +134,26 @@ export class UsoRepo {
       `INSERT INTO uso_modelo (task_id, integracao_id, papel, modelo, tokens_entrada, tokens_saida, custo_estimado)
        VALUES ($t, $i, $p, $m, $e, $s, $c)`,
       { $t: u.taskId ?? null, $i: u.integracaoId ?? null, $p: u.papel, $m: u.modelo, $e: u.tokensEntrada, $s: u.tokensSaida, $c: u.custo },
+    );
+  }
+
+  /** Relatório agregado; `desde` no formato AAAA-MM-DD (inclusive). */
+  relatorio(por: AgrupamentoCusto, desde?: string): LinhaCusto[] {
+    const chave: Record<AgrupamentoCusto, string> = {
+      dia: `substr(u.criado_em, 1, 10)`,
+      modelo: `u.modelo`,
+      papel: `u.papel`,
+      tarefa: `CASE WHEN u.task_id IS NULL THEN '-' ELSE '#' || u.task_id || ' ' || COALESCE(t.titulo, '') END`,
+      integracao: `CASE WHEN u.integracao_id IS NULL THEN '-' ELSE 'integração #' || u.integracao_id END`,
+    };
+    const filtro = por === 'tarefa' ? 'u.task_id IS NOT NULL' : por === 'integracao' ? 'u.integracao_id IS NOT NULL' : '1 = 1';
+    return this.db.all<LinhaCusto>(
+      `SELECT ${chave[por]} AS chave, COUNT(*) AS chamadas, SUM(u.tokens_entrada) AS entrada,
+              SUM(u.tokens_saida) AS saida, SUM(u.custo_estimado) AS custo
+       FROM uso_modelo u LEFT JOIN tasks t ON t.id = u.task_id
+       WHERE ${filtro} AND ($desde IS NULL OR substr(u.criado_em, 1, 10) >= $desde)
+       GROUP BY chave ORDER BY ${por === 'dia' ? 'chave DESC' : 'custo DESC, chave'}`,
+      { $desde: desde ?? null },
     );
   }
 
