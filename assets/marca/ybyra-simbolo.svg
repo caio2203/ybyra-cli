@@ -1,13 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="ybyra"><title>ybyra</title><g  fill="none" stroke="#1B1A17" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
-<path d="M26 24 L26 36 C26 58 64 52 64 76"/>
-<path d="M102 24 L102 36 C102 58 64 52 64 76"/>
-<path d="M64 16 L64 76"/>
-<path d="M64 76 L64 100"/>
-<path stroke-width="6.5" d="M64 100 C64 108 56 108 50 113"/>
-<path stroke-width="6.5" d="M64 100 C64 108 72 108 78 113"/>
-</g>
-<g >
-<circle cx="26" cy="22" r="9" fill="#B8321F"/>
-<circle cx="102" cy="22" r="9" fill="#B8321F"/>
-<circle cx="64" cy="14" r="9" fill="#B8321F"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="ybyra"><title>ybyra</title><g fill="none" stroke="#2C1922" stroke-width="12.5" stroke-linecap="round"><path d="M24 30 V44 C24 66 64 62 64 86"/><path d="M104 30 V44 C104 66 64 62 64 86"/><path d="M64 24 V118" stroke-linecap="butt"/></g><g fill="#A3173B"><circle cx="24" cy="24" r="11"/><circle cx="104" cy="24" r="11"/><circle cx="64" cy="18" r="11"/></g></svg>

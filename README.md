@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/caio2203/ybyra-cli/main/assets/marca/ybyra-logo-escuro.svg">
-    <img alt="ybyra" src="https://raw.githubusercontent.com/caio2203/ybyra-cli/main/assets/marca/ybyra-logo.svg" width="420">
+    <img alt="ybyra" src="https://raw.githubusercontent.com/caio2203/ybyra-cli/main/assets/marca/ybyra-logo.svg" width="360">
   </picture>
 </p>
 
@@ -9,8 +9,8 @@
 
 <p align="center">
   <a href="https://github.com/caio2203/ybyra-cli/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/caio2203/ybyra-cli/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="Linux e Windows" src="https://img.shields.io/badge/Linux%20%C2%B7%20Windows-22382B">
-  <img alt="Node 22+" src="https://img.shields.io/badge/node-%E2%89%A5%2022.13-B8321F">
+  <img alt="Linux e Windows" src="https://img.shields.io/badge/Linux%20e%20Windows-2C1922">
+  <img alt="Node 22+" src="https://img.shields.io/badge/node-%E2%89%A5%2022.13-A3173B">
 </p>
 
 # ybyra
