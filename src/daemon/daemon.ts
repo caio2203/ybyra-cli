@@ -11,8 +11,15 @@ import { STATUS_ABERTOS, type Tarefa } from '../domain/tipos.js';
 import { servirRpc, type Metodo, type ServidorRpc } from '../infra/rpc.js';
 import { gravarEstado, apagarEstado, enderecoPreferido, VERSAO_PROTOCOLO, lerEstado, processoVivo } from './estado.js';
 import type { MapaEventos } from '../app/eventos.js';
+import {
+  prepararIntegracao, executarIntegracao, aprovarIntegracao, descartarIntegracao, descartarTarefa, lerAnalise, descreverAnalise,
+} from '../app/integracao/integrar.js';
+import { mudarStatus } from '../app/tarefas.js';
+import type { Integracao } from '../domain/tipos.js';
 
 export interface Daemon {
+  /** Espera as integrações em andamento (testes). */
+  integracoesOciosas(): Promise<void>;
   ctx: Contexto;
   agendador: Agendador;
   confirmacoes: CentralConfirmacoes;
@@ -33,7 +40,9 @@ const NovaTarefaParams = z.object({
 });
 
 /** Eventos do barramento repassados aos assinantes (CLI `logs -f`, MCP). */
-const EVENTOS: Array<keyof MapaEventos> = ['tarefa.criada', 'tarefa.status', 'agente.evento', 'confirmacao.pedida', 'confirmacao.respondida'];
+const EVENTOS: Array<keyof MapaEventos> = [
+  'tarefa.criada', 'tarefa.status', 'agente.evento', 'confirmacao.pedida', 'confirmacao.respondida', 'integracao.status', 'integracao.evento',
+];
 
 export async function iniciarDaemon(ctx: Contexto, o: { aoParar?: () => void } = {}): Promise<Daemon> {
   const existente = lerEstado(ctx.paths);
@@ -48,10 +57,44 @@ export async function iniciarDaemon(ctx: Contexto, o: { aoParar?: () => void } =
 
   const rec = recuperarAoIniciar(ctx);
   ctx.log.info(rec, 'daemon iniciado: recuperação');
+  // Integrações interrompidas: falham sem tocar na base; as tarefas voltam a aguardar merge.
+  for (const i of ctx.repos.integracoes.listar({ status: ['em_andamento'] })) {
+    for (const tid of JSON.parse(i.tarefas_incluidas) as number[]) {
+      if (ctx.repos.tarefas.obter(tid)?.status === 'em_integracao') mudarStatus(ctx, tid, 'aguardando_merge', `integração #${i.id} interrompida`);
+    }
+    ctx.repos.integracoes.atualizar(i.id, { status: 'falhou', resumo: 'interrompida (daemon reiniciado); a base não foi alterada' });
+  }
 
-  const aposMensagem = (r: ResultadoMensagem): ResultadoMensagem => {
+  const logsIntegracao = new LogTarefas(path.join(ctx.paths.state, 'integracoes'));
+  ctx.bus.on('integracao.status', (d) => logsIntegracao.escrever(d.integracaoId, 'status', `${d.status}${d.etapa ? `: ${d.etapa}` : ''}${d.motivo ? ` (${d.motivo})` : ''}`));
+  ctx.bus.on('integracao.evento', (d) => logsIntegracao.escrever(d.integracaoId, d.evento.tipo, d.evento.conteudo));
+  const integracoesAtivas = new Map<number, { controle: AbortController; promessa: Promise<unknown> }>();
+  const devolver = (taskId: number, texto: string) => {
+    ctx.repos.mensagens.adicionar(taskId, 'complemento', texto, false);
+    agendador.enfileirar(taskId);
+  };
+  const escolherIntegracao = (id: unknown, repoDir?: string): Integracao => {
+    if (id !== undefined && id !== null) {
+      const i = ctx.repos.integracoes.obter(Id.parse(id));
+      if (!i) throw new Error(`Integração #${String(id)} não existe`);
+      return i;
+    }
+    const cands = ctx.repos.integracoes.listar({ status: ['aguardando_aprovacao'], ...(repoDir ? { repoDir } : {}) });
+    if (cands.length !== 1) throw new Error(cands.length ? `Há ${cands.length} integrações aguardando aprovação: informe o id` : 'Nenhuma integração aguardando aprovação');
+    return cands[0]!;
+  };
+
+  const aposMensagem = async (r: ResultadoMensagem, cwd: string): Promise<ResultadoMensagem> => {
     if (r.tipo === 'tarefa_criada') return { ...r, tarefa: agendador.enfileirar(r.tarefa.id) };
     if (r.tipo === 'complemento') return { ...r, tarefa: agendador.enfileirar(r.tarefa.id) };
+    if (r.tipo === 'integrar') {
+      try {
+        const x = (await metodos['integrar']!({ taskIds: r.taskIds, cwd }, { enviarEvento: () => {}, aoFechar: () => {} })) as { integracao: Integracao; analise: string };
+        return { ...r, integracaoId: x.integracao.id, mensagem: `Integração #${x.integracao.id} iniciada em ${x.integracao.branch_integracao}.\n${x.analise}` };
+      } catch (e) {
+        return { ...r, mensagem: (e as Error).message };
+      }
+    }
     return r;
   };
 
@@ -64,13 +107,13 @@ export async function iniciarDaemon(ctx: Contexto, o: { aoParar?: () => void } =
       const { texto, cwd, executor } = z.object({ texto: z.string().min(1), cwd: z.string(), executor: z.string().optional() }).parse(p);
       const r = await processarMensagem(ctx, texto, cwd);
       if (r.tipo === 'tarefa_criada' && executor) ctx.repos.tarefas.atualizar(r.tarefa.id, { executor });
-      return aposMensagem(r);
+      return aposMensagem(r, cwd);
     },
 
     /** Intenção já classificada (ex.: pela sessão do Claude Code via MCP): sem roteador. */
     intencao: async (p) => {
       const { intencao, cwd, pedido } = z.object({ intencao: IntencaoSchema, cwd: z.string(), pedido: z.string().default('') }).parse(p);
-      return aposMensagem(await aplicarIntencao(ctx, intencao, pedido, cwd));
+      return aposMensagem(await aplicarIntencao(ctx, intencao, pedido, cwd), cwd);
     },
 
     criar_tarefa: async (p) => {
@@ -121,12 +164,47 @@ export async function iniciarDaemon(ctx: Contexto, o: { aoParar?: () => void } =
 
     custos: () => ctx.repos.uso.resumoPorDiaModelo(),
 
+    /** Cria a integração (análise + branch + worktree) e a executa em segundo plano. */
+    integrar: async (p) => {
+      const { taskIds, cwd } = z.object({ taskIds: z.array(Id).optional(), cwd: z.string().optional() }).parse(p);
+      const i = await prepararIntegracao(ctx, { taskIds, cwd });
+      const controle = new AbortController();
+      const promessa = executarIntegracao(ctx, i.id, { confirmar: confirmacoes.pedir, devolver, signal: controle.signal })
+        .catch((e: Error) => ctx.log.error({ integracaoId: i.id, erro: e.message }, 'falha na integração'))
+        .finally(() => integracoesAtivas.delete(i.id));
+      integracoesAtivas.set(i.id, { controle, promessa });
+      return { integracao: i, analise: descreverAnalise(lerAnalise(i)!) };
+    },
+
+    aprovar: async (p) => {
+      const repoDir = typeof p['repoDir'] === 'string' ? p['repoDir'] : undefined;
+      return aprovarIntegracao(ctx, escolherIntegracao(p['id'], repoDir).id);
+    },
+
+    descartar: async (p) => descartarIntegracao(ctx, escolherIntegracao(p['id']).id),
+
+    descartar_tarefa: async (p) => descartarTarefa(ctx, Id.parse(p['taskId'])),
+
+    integracoes: (p) => {
+      const todas = p['todas'] === true;
+      return ctx.repos.integracoes.listar(todas ? {} : { status: ['em_andamento', 'aguardando_aprovacao', 'falhou'] });
+    },
+
+    obter_integracao: (p) => {
+      const i = escolherIntegracao(p['id'] ?? undefined);
+      return { integracao: i, logs: logsIntegracao.ler(i.id, 200) };
+    },
+
     /** Mantém a conexão aberta recebendo eventos (opcionalmente de uma tarefa). */
     assinar: (p, conexao) => {
       const taskId = p['taskId'] === undefined ? undefined : Id.parse(p['taskId']);
+      const integracaoId = p['integracaoId'] === undefined ? undefined : Id.parse(p['integracaoId']);
       const offs = EVENTOS.map((nome) =>
         ctx.bus.on(nome, (dados) => {
-          if (taskId === undefined || (dados as { taskId?: number }).taskId === taskId) conexao.enviarEvento(nome, dados);
+          const d = dados as { taskId?: number; integracaoId?: number };
+          if (taskId !== undefined && d.taskId !== taskId) return;
+          if (integracaoId !== undefined && d.integracaoId !== integracaoId) return;
+          conexao.enviarEvento(nome, dados);
         }),
       );
       conexao.aoFechar(() => offs.forEach((f) => f()));
@@ -147,6 +225,8 @@ export async function iniciarDaemon(ctx: Contexto, o: { aoParar?: () => void } =
   let parando: Promise<void> | undefined;
   parar = () =>
     (parando ??= (async () => {
+      for (const x of integracoesAtivas.values()) x.controle.abort();
+      await Promise.all([...integracoesAtivas.values()].map((x) => x.promessa));
       await agendador.parar();
       await servidor.fechar();
       apagarEstado(ctx.paths, process.pid);
@@ -155,7 +235,10 @@ export async function iniciarDaemon(ctx: Contexto, o: { aoParar?: () => void } =
     })());
 
   agendador.tick();
-  return { ctx, agendador, confirmacoes, logs, servidor, parar };
+  const integracoesOciosas = async () => {
+    while (integracoesAtivas.size) await Promise.all([...integracoesAtivas.values()].map((x) => x.promessa));
+  };
+  return { ctx, agendador, confirmacoes, logs, servidor, parar, integracoesOciosas };
 }
 
 export type { Tarefa };
