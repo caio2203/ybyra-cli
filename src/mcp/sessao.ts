@@ -18,5 +18,14 @@ export async function contextoSessao(ctx: Contexto, dirProjeto: string): Promise
     'tarefas abertas (complementar). Não implemente diretamente nesta sessão, a menos que o desenvolvedor peça explicitamente.',
   ];
   if (abertas.length) linhas.push('', 'Tarefas abertas neste repositório:', ...abertas.map(resumoTarefa));
+  if (ctx.config.memoria.ativa) {
+    // Fixadas, convenções e o que as últimas tarefas fizeram: a sessão conhece o histórico ao conversar com o desenvolvedor.
+    const mem = ctx.repos.memoria.listar({ repoDir: repo });
+    const fixas = mem.filter((m) => m.fixada || m.tipo === 'convencao').slice(-10);
+    const ultimas = mem.filter((m) => m.tipo === 'tarefa' && !m.fixada).slice(-5);
+    if (fixas.length || ultimas.length) {
+      linhas.push('', 'Memória do projeto (ybyra; mais em "memoria"):', ...[...fixas, ...ultimas].map((m) => `- [${m.tipo}] ${m.conteudo}`));
+    }
+  }
   return linhas.join('\n');
 }

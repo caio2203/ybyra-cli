@@ -19,7 +19,10 @@ o papel de roteador: interpreta o pedido, escreve o brief técnico e acompanha.
 3. **Pergunta, explicação ou conversa** (sem mudar código) → responda normalmente, sem ybyra.
 4. **Pedido vago** ("arruma aquilo") → pergunte ao desenvolvedor antes de criar tarefa.
 5. **Andamento** → `status` (com `taskId` para detalhes e resumo do agente); `logs` para eventos.
-6. **Cancelar** → `cancelar`. **Revisar** → `diff`.
+6. **Memória** → antes de delegar algo ligado a trabalho anterior, `memoria` (buscar) para
+   escrever um brief que respeite o que já foi feito e decidido. Quando o desenvolvedor
+   definir uma convenção ou decisão duradoura, grave com `memoria` (adicionar).
+7. **Cancelar** → `cancelar`. **Revisar** → `diff`.
    **Juntar prontas** → `integrar`; acompanhe com `status_integracao`. Quando ficar
    aguardando aprovação, mostre o resumo e use `aprovar_integracao` (a decisão é do
    desenvolvedor, perguntada a ele) ou `descartar_integracao`.

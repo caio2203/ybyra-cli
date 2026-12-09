@@ -17,6 +17,7 @@ const AJUDA = `Escreva um pedido em linguagem natural, ou use:
   /integrar [ids]  integra as prontas       /aprovar [id]     aprova a integração
   /integracao [id] resumo da integração     /custos           custos por dia e modelo
   /nova <pedido>   cria tarefa mesmo parecida com uma aberta
+  /memoria [busca] memória do repositório   /lembrar <texto>  grava uma convenção
   /detalhes        liga/desliga eventos dos agentes          /sair (ou Ctrl+D)`;
 
 export interface OpcoesInterativo {
@@ -144,6 +145,21 @@ export async function modoInterativo(o: OpcoesInterativo): Promise<void> {
         console.log(`${cor.verde('✓')} ${ap.branch_base} avançou para ${ap.commit_final?.slice(0, 8)}.`);
         break;
       }
+      case 'memoria': {
+        const busca = args.join(' ');
+        if (busca) {
+          const itens = await c.chamar<Array<{ id: number; tipo: string; texto: string; tarefa?: string }>>('memoria', { acao: 'buscar', cwd: o.cwd, texto: busca });
+          console.log(itens.length ? itens.map((i) => `${i.id} [${i.tipo}] ${i.texto}${i.tarefa ? ` (${i.tarefa})` : ''}`).join('\n') : 'Nada relevante.');
+        } else {
+          const ms = await c.chamar<Array<{ id: number; tipo: string; conteudo: string; fixada: number }>>('memoria', { acao: 'listar', cwd: o.cwd });
+          console.log(ms.length ? ms.slice(-20).map((m) => `${m.id} [${m.tipo}]${m.fixada ? ' 📌' : ''} ${m.conteudo}`).join('\n') : 'Memória vazia.');
+        }
+        break;
+      }
+      case 'lembrar':
+        if (!args.length) throw new Error('use /lembrar <texto>');
+        console.log(`memória ${(await c.chamar<{ id: number }>('memoria', { acao: 'adicionar', cwd: o.cwd, texto: args.join(' '), tipo: 'convencao' })).id} gravada.`);
+        break;
       case 'custos': {
         const ls = await c.chamar<Array<{ dia: string; modelo: string; custo: number }>>('custos');
         console.log(ls.length ? tabela(['dia', 'modelo', 'custo'], ls.map((l) => [l.dia, l.modelo, fmtCusto(l.custo)])) : 'Sem uso registrado.');

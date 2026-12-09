@@ -12,6 +12,8 @@ import type { MapaEventos } from '../app/eventos.js';
 import { hookPreTool } from './hook.js';
 import { modoInterativo } from './interativo.js';
 import { diagnosticar } from '../app/diagnostico.js';
+import type { ItemContexto } from '../app/memoria.js';
+import type { RegistroMemoria } from '../infra/db/repos.js';
 import { loadConfig } from '../infra/config/load.js';
 import { instalarAutostart, removerAutostart, statusAutostart } from '../infra/platform/autostart.js';
 import { rodarServidorMcp } from '../mcp/servidor.js';
@@ -33,7 +35,7 @@ programa
   .name('ybyra')
   .enablePositionalOptions()
   .description('Roteador local de tarefas: um agente dedicado por tarefa, cada um em sua branch e worktree.')
-  .version('0.5.0')
+  .version('0.6.0')
   .argument('[pedido...]', 'pedido em linguagem natural')
   .option('-e, --executor <nome>', 'força o executor desta tarefa (claude-cli | sdk | nativo)')
   .option('-C, --dir <dir>', 'diretório do repositório (padrão: diretório atual)')
@@ -275,6 +277,39 @@ function dataDesde(v?: string): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error('use AAAA-MM-DD ou Nd (ex.: 7d)');
   return v;
 }
+
+programa
+  .command('memoria [busca...]')
+  .description('memória do repositório compartilhada entre agentes e orquestrador (sem argumentos: lista)')
+  .option('-a, --adicionar <texto>', 'adiciona uma nota ou convenção')
+  .option('-t, --tipo <tipo>', 'tarefa | decisao | convencao | aprendizado | nota')
+  .option('-f, --fixar <id>', 'fixa: entra sempre no contexto do orquestrador e dos agentes')
+  .option('--desafixar <id>', 'desfaz o --fixar')
+  .option('-r, --remover <id>', 'esquece um item')
+  .action((busca: string[], o: { adicionar?: string; tipo?: string; fixar?: string; desafixar?: string; remover?: string }) =>
+    comDaemon(async (c) => {
+      const cwd = process.cwd();
+      if (o.adicionar) {
+        const m = await c.chamar<RegistroMemoria>('memoria', { acao: 'adicionar', cwd, texto: o.adicionar, ...(o.tipo ? { tipo: o.tipo } : {}) });
+        return console.log(`${cor.verde('✓')} memória ${m.id} [${m.tipo}] gravada.`);
+      }
+      if (o.remover) return console.log((await c.chamar<boolean>('memoria', { acao: 'remover', cwd, id: num(o.remover) })) ? 'Esquecida.' : 'Nada removido.');
+      if (o.fixar || o.desafixar) {
+        const m = await c.chamar<RegistroMemoria>('memoria', { acao: o.fixar ? 'fixar' : 'desafixar', cwd, id: num((o.fixar ?? o.desafixar)!) });
+        return console.log(`memória ${m.id} ${m.fixada ? 'fixada' : 'desafixada'}.`);
+      }
+      if (busca.length) {
+        const itens = await c.chamar<ItemContexto[]>('memoria', { acao: 'buscar', cwd, texto: busca.join(' ') });
+        if (!itens.length) return console.log('Nada relevante na memória.');
+        return console.log(itens.map((i) => `${String(i.id).padStart(4)} [${i.tipo}] ${i.texto}${i.tarefa ? cor.fraco(` (${i.tarefa})`) : ''}`).join('\n'));
+      }
+      const ms = await c.chamar<RegistroMemoria[]>('memoria', { acao: 'listar', cwd, ...(o.tipo ? { tipo: o.tipo } : {}) });
+      if (!ms.length) return console.log('Memória vazia: ela se forma conforme as tarefas terminam.');
+      console.log(tabela(['id', 'tipo', '', 'conteúdo', 'usos'], ms.map((m) => [
+        String(m.id), m.tipo, m.fixada ? '📌' : '', m.conteudo.slice(0, 90), String(m.usos),
+      ])));
+    }),
+  );
 
 programa
   .command('doctor')

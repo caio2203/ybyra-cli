@@ -30,7 +30,7 @@ export interface OpcoesMcp {
 
 /** Servidor MCP: a sessão do Claude Code delega tarefas ao daemon do ybyra. */
 export function criarServidorMcp(o: OpcoesMcp): McpServer {
-  const server = new McpServer({ name: 'ybyra', version: '0.5.0' }, { capabilities: { tools: {} } });
+  const server = new McpServer({ name: 'ybyra', version: '0.6.0' }, { capabilities: { tools: {} } });
   let cliente: ClienteRpc | undefined;
   const daemon = async (): Promise<ClienteRpc> => {
     if (!cliente) {
@@ -92,6 +92,34 @@ export function criarServidorMcp(o: OpcoesMcp): McpServer {
     seguro(async (a) => {
       const t = await chamar<Tarefa>('complementar', { taskId: a.taskId, texto: a.texto });
       return texto(`Complemento entregue à tarefa #${t.id} (${t.status === 'ativa' ? 'o agente recebe na próxima etapa' : 'tarefa voltou para a fila'}).`);
+    }),
+  );
+
+  server.registerTool(
+    'memoria',
+    {
+      title: 'Memória do projeto',
+      description:
+        'Memória persistente deste repositório, compartilhada entre os agentes do ybyra e o orquestrador: o que cada tarefa fez ' +
+        '(e se já está na base), decisões, convenções e aprendizados de integração. Use "buscar" antes de delegar algo relacionado ' +
+        'a trabalho anterior, e "adicionar" quando o desenvolvedor definir uma convenção ou decisão que deve valer para as próximas tarefas.',
+      inputSchema: {
+        acao: z.enum(['buscar', 'listar', 'adicionar']),
+        texto: z.string().optional().describe('busca ou conteúdo a gravar'),
+        tipo: z.enum(['decisao', 'convencao', 'nota']).optional(),
+      },
+    },
+    seguro(async (a) => {
+      if (a.acao === 'adicionar') {
+        const m = await chamar<{ id: number; tipo: string }>('memoria', { acao: 'adicionar', cwd: o.dirProjeto, texto: a.texto, tipo: a.tipo ?? 'nota' });
+        return texto(`Memória ${m.id} [${m.tipo}] gravada: entra no contexto do orquestrador e dos próximos agentes quando for relevante.`);
+      }
+      if (a.acao === 'buscar') {
+        const itens = await chamar<Array<{ id: number; tipo: string; texto: string; tarefa?: string; arquivos?: string[] }>>('memoria', { acao: 'buscar', cwd: o.dirProjeto, texto: a.texto ?? '' });
+        return texto(itens.length ? itens.map((i) => `- [${i.tipo}] ${i.texto}${i.tarefa ? ` (${i.tarefa})` : ''}${i.arquivos ? ` — ${i.arquivos.join(', ')}` : ''}`).join('\n') : 'Nada relevante na memória.');
+      }
+      const ms = await chamar<Array<{ id: number; tipo: string; conteudo: string; fixada: number }>>('memoria', { acao: 'listar', cwd: o.dirProjeto });
+      return texto(ms.length ? ms.slice(-40).map((m) => `${m.id}. [${m.tipo}]${m.fixada ? ' (fixada)' : ''} ${m.conteudo}`).join('\n') : 'Memória vazia.');
     }),
   );
 

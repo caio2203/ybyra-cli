@@ -15,6 +15,8 @@ import {
   prepararIntegracao, executarIntegracao, aprovarIntegracao, descartarIntegracao, descartarTarefa, lerAnalise, descreverAnalise,
 } from '../app/integracao/integrar.js';
 import { mudarStatus } from '../app/tarefas.js';
+import { operarMemoria } from '../app/memoria.js';
+import { TIPOS_MEMORIA } from '../infra/db/repos.js';
 import type { Integracao } from '../domain/tipos.js';
 
 export interface Daemon {
@@ -165,6 +167,19 @@ export async function iniciarDaemon(ctx: Contexto, o: { aoParar?: () => void } =
     },
 
     custos: () => ctx.repos.uso.resumoPorDiaModelo(),
+
+    memoria: (p) =>
+      operarMemoria(
+        ctx,
+        z.object({
+          acao: z.enum(['listar', 'buscar', 'adicionar', 'remover', 'fixar', 'desafixar']),
+          cwd: z.string(),
+          texto: z.string().optional(),
+          tipo: z.enum(TIPOS_MEMORIA).optional(),
+          id: Id.optional(),
+          fixar: z.boolean().optional(),
+        }).parse(p),
+      ),
 
     /** Cria a integração (análise + branch + worktree) e a executa em segundo plano. */
     integrar: async (p) => {
