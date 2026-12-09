@@ -19,12 +19,12 @@ export type ResultadoMensagem =
   | { tipo: 'complemento'; tarefa: Tarefa }
   | { tipo: 'status'; tarefas: Tarefa[] }
   | { tipo: 'cancelada'; tarefa: Tarefa }
-  | { tipo: 'integrar'; mensagem: string }
+  | { tipo: 'integrar'; taskIds?: number[] | undefined; mensagem: string; integracaoId?: number | undefined }
   | { tipo: 'texto'; texto: string; pergunta: boolean };
 
-export function registrarUso(ctx: Contexto, papel: Papel, u: Uso, taskId?: number): number {
+export function registrarUso(ctx: Contexto, papel: Papel, u: Uso, taskId?: number, integracaoId?: number): number {
   const custo = custoDe(u, ctx.config.precos);
-  ctx.repos.uso.registrar({ papel, modelo: u.modelo, tokensEntrada: u.tokensEntrada, tokensSaida: u.tokensSaida, custo, taskId });
+  ctx.repos.uso.registrar({ papel, modelo: u.modelo, tokensEntrada: u.tokensEntrada, tokensSaida: u.tokensSaida, custo, taskId, integracaoId });
   if (taskId) ctx.repos.tarefas.somarUso(taskId, u.tokensEntrada, u.tokensSaida, custo);
   ctx.bus.emitir('uso.registrado', { taskId, papel, uso: u, custo });
   return custo;
@@ -66,7 +66,7 @@ export async function aplicarIntencao(ctx: Contexto, i: Intencao, mensagem: stri
     case 'cancelar':
       return { tipo: 'cancelada', tarefa: cancelarTarefa(ctx, i.taskId) };
     case 'integrar':
-      return { tipo: 'integrar', mensagem: 'A integração entra na fase 3. Use `ybyra diff <id>` para revisar as branches prontas.' };
+      return { tipo: 'integrar', taskIds: i.taskIds, mensagem: 'Integração solicitada.' };
     case 'conversa':
       return { tipo: 'texto', texto: i.resposta, pergunta: false };
     case 'esclarecer':

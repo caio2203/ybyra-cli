@@ -12,6 +12,10 @@ export interface ResumoAgente {
   mensagem_commit: string;
   /** Pergunta ao usuário quando o agente precisa de esclarecimento para continuar. */
   pergunta?: string | undefined;
+  /** Integração: tarefas devolvidas ao agente original. */
+  devolver?: Array<{ taskId: number; instrucoes: string }> | undefined;
+  /** Integração: critério de conclusão de cada tarefa. */
+  criterios?: Array<{ taskId: number; cumpre: boolean; observacao: string }> | undefined;
 }
 
 export interface EventoAgente {
@@ -24,6 +28,8 @@ export type Confirmador = (pergunta: { comando: string; motivo: string; taskId: 
 
 export interface ExecucaoAgente {
   taskId: number;
+  /** Identificador da execução para arquivos temporários (padrão: tarefa-<id>). */
+  chave?: string | undefined;
   brief: string;
   /** Mensagem do turno (brief na primeira vez; complementos depois). */
   prompt: string;

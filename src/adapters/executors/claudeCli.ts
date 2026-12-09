@@ -40,7 +40,8 @@ export class ClaudeCliExecutor implements AgentExecutor {
     const exe = encontrarExecutavel(this.o.bin ?? 'claude');
     if (!exe) throw new Error('Executável "claude" não encontrado no PATH. Instale o Claude Code ou use executor "sdk"/"nativo".');
 
-    const dir = path.join(this.o.dirExecucao, `tarefa-${e.taskId}`);
+    const chave = e.chave ?? `tarefa-${e.taskId}`;
+    const dir = path.join(this.o.dirExecucao, chave);
     fs.mkdirSync(dir, { recursive: true });
     const settings = path.join(dir, 'settings.json');
     fs.writeFileSync(settings, JSON.stringify({
@@ -49,7 +50,7 @@ export class ClaudeCliExecutor implements AgentExecutor {
       hooks: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: this.o.comandoHook, timeout: 3600 }] }] },
     }, null, 2));
 
-    const endereco = enderecoIpc(`ybyra-conf-${process.pid}-${e.taskId}`, dir);
+    const endereco = enderecoIpc(`ybyra-conf-${process.pid}-${chave}`, dir);
     const ipc = await servir(endereco, async (msg) => {
       const m = msg as { tipo: string; comando: string; motivo: string };
       if (m.tipo !== 'confirmar') throw new Error('mensagem desconhecida');

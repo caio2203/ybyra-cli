@@ -18,6 +18,10 @@ export const ResumoAgenteSchema = z.object({
     .default({ executados: false, passaram: false, comando: '', saida_resumida: '' }),
   mensagem_commit: z.string().default(''),
   pergunta: z.string().optional(),
+  /** Integração: tarefas devolvidas ao agente original, com instruções. */
+  devolver: z.array(z.object({ taskId: z.number().int(), instrucoes: z.string() })).optional(),
+  /** Integração: cada tarefa ainda cumpre seu critério de conclusão? */
+  criterios: z.array(z.object({ taskId: z.number().int(), cumpre: z.boolean(), observacao: z.string().default('') })).optional(),
 });
 
 /** draft-07 sem $schema: aceito pelo Claude Code, pelo SDK e por endpoints OpenAI-compatíveis. */

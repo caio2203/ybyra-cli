@@ -41,6 +41,15 @@ export const ConfigSchema = z.object({
     })
     .prefault({}),
   merge: z.object({ auto: z.boolean().default(false) }).prefault({}),
+  integracao: z
+    .object({
+      modelo: z.string().default('claude-opus-5-5'),
+      /** Executor da sessão de integração (padrão: executor.padrao). */
+      executor: ExecutorNome.optional(),
+      /** Tempo máximo de cada comando de verificação (build, lint, testes). */
+      timeout_comando_s: z.number().int().positive().default(1200),
+    })
+    .prefault({}),
   /** Integração com sessões do Claude Code (plugin). */
   claude_code: z.object({ delegar_por_padrao: z.boolean().default(true) }).prefault({}),
   execucao: z.object({ max_paralelo: z.number().int().positive().default(3) }).prefault({}),

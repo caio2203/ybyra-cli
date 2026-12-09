@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { StatusTarefa, Uso } from '../domain/tipos.js';
+import type { StatusIntegracao, StatusTarefa, Uso } from '../domain/tipos.js';
 import type { EventoAgente } from '../ports/executor.js';
 
 /** Barramento tipado: banco, logs, notificações e (futuramente) daemon/TUI/MCP assinam aqui. */
@@ -11,6 +11,8 @@ export interface MapaEventos {
   'uso.registrado': { taskId?: number | undefined; papel: string; uso: Uso; custo: number };
   'confirmacao.pedida': { id: string; taskId: number; comando: string; motivo: string };
   'confirmacao.respondida': { id: string; taskId: number; permitir: boolean; por: string };
+  'integracao.status': { integracaoId: number; status: StatusIntegracao; etapa?: string | undefined; motivo?: string | undefined };
+  'integracao.evento': { integracaoId: number; evento: EventoAgente };
 }
 
 export class Barramento {

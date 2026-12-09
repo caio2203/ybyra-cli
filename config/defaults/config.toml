@@ -29,7 +29,14 @@ prefixo_branch = "rt"
 manter_branches = false
 
 [merge]
+# true: integra na base sem perguntar quando não houver conflitos nem ajustes
 auto = false
+
+[integracao]
+# Modelo da sessão principal de integração (resolve conflitos e faz ajustes)
+modelo = "claude-opus-5-5"
+# executor = "claude-cli"
+timeout_comando_s = 1200
 
 [claude_code]
 # Com o plugin instalado, a sessão do Claude Code delega pedidos de implementação ao ybyra.
