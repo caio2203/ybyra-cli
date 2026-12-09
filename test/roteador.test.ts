@@ -60,9 +60,11 @@ describe('roteador (modelo mockado)', () => {
     expect((await r('{"tipo":"continuar","taskId":9,"complemento":"x"}').res).tipo).toBe('esclarecer');
   });
 
-  it('resume tarefas abertas em até 200 caracteres', () => {
+  it('resume tarefas abertas pelo objetivo do brief, até 240 caracteres, com arquivos em uso', () => {
     const t = { id: 3, status: 'ativa', titulo: 'T', brief: 'x'.repeat(500) } as Tarefa;
-    expect(resumirAbertas([t])[0]!.resumo.length).toBe(200);
+    expect(resumirAbertas([t])[0]!.resumo.length).toBe(240);
+    const b = { id: 4, status: 'ativa', titulo: 'Health', brief: '# Tarefa #4\n\n## Objetivo\nCriar /health\n\n## Contexto relevante\n- Repo' } as Tarefa;
+    expect(resumirAbertas([b], new Map([[4, ['api/health.go']]]))[0]).toEqual({ id: 4, status: 'ativa', resumo: 'Health — Criar /health', arquivos: ['api/health.go'] });
   });
 
   it('extrairJson acha objeto no meio do texto', () => {

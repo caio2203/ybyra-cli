@@ -47,7 +47,7 @@ describe('servidor MCP', () => {
     const { client } = await preparar(new ExecutorMock(() => ({})), false);
     const nomes = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(nomes).toEqual([
-      'aprovar_integracao', 'cancelar', 'complementar', 'confirmar', 'criar_tarefa', 'descartar_integracao', 'diff', 'integrar', 'logs', 'status', 'status_integracao',
+      'aprovar_integracao', 'cancelar', 'complementar', 'confirmar', 'criar_tarefa', 'descartar_integracao', 'diff', 'integrar', 'logs', 'memoria', 'status', 'status_integracao',
     ]);
   });
 

@@ -108,6 +108,10 @@ describe('integração (fase 3)', () => {
     expect(i.status).toBe('aguardando_aprovacao');
     expect(conflitos(i.conflitos)).toMatchObject([{ taskId: 2, arquivos: ['app.txt'], resolucao: 'mantidas as duas mudanças na linha 2' }]);
     expect(i.resumo).toContain('app.txt');
+    // O aprendizado da integração vai para a memória do repositório.
+    expect(ctx.repos.memoria.listar({ tipos: ['aprendizado'] }).map((m) => m.conteudo)).toEqual([
+      `Integração #${i.id}: #2 conflitou em app.txt com tarefas anteriores; resolução: mantidas as duas mudanças na linha 2`,
+    ]);
     await aprovarIntegracao(ctx, i.id);
     expect(fs.readFileSync(path.join(repo, 'app.txt'), 'utf8')).toContain('health e banco');
   });

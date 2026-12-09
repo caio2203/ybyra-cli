@@ -46,6 +46,18 @@ describe('detecção de duplicatas', () => {
     expect((await processarMensagem(ctx, 'cria o endpoint de health check', repo, { forcarNova: true })).tipo).toBe('tarefa_criada');
   });
 
+  it('não contesta o orquestrador quando ele cita a tarefa aberta como relacionada', async () => {
+    const repo = criarRepo();
+    const ctx = ctxTeste({
+      provider: new ProviderMock([
+        nova('Adiciona raizQuadrada em math.js com teste'),
+        JSON.stringify({ tipo: 'nova_tarefa', titulo: 'Adiciona raizCubica em math.js com teste', brief: 'igual à #1', complexidade: 'baixa', relacionadas: [1] }),
+      ]),
+    });
+    await processarMensagem(ctx, 'raiz quadrada', repo);
+    expect((await processarMensagem(ctx, 'faz a raiz cúbica do mesmo jeito', repo)).tipo).toBe('tarefa_criada');
+  });
+
   it('não compara com tarefas de outro repositório', async () => {
     const [a, b] = [criarRepo(), criarRepo()];
     const ctx = ctxTeste({ provider: new ProviderMock([nova('Adiciona endpoint de health check'), nova('Adiciona endpoint de health check')]) });
