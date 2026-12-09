@@ -16,6 +16,7 @@ const AJUDA = `Escreva um pedido em linguagem natural, ou use:
   /cancelar <id>   cancela uma tarefa       /confirmar        confirmações pendentes
   /integrar [ids]  integra as prontas       /aprovar [id]     aprova a integração
   /integracao [id] resumo da integração     /custos           custos por dia e modelo
+  /nova <pedido>   cria tarefa mesmo parecida com uma aberta
   /detalhes        liga/desliga eventos dos agentes          /sair (ou Ctrl+D)`;
 
 export interface OpcoesInterativo {
@@ -167,6 +168,8 @@ export async function modoInterativo(o: OpcoesInterativo): Promise<void> {
         console.log(permitir ? cor.verde('  permitido') : cor.amarelo('  negado'));
       } else if (!linha) {
         // nada
+      } else if (/^\/nova\s+\S/.test(linha)) {
+        mostrarResultado(await c.chamar<ResultadoMensagem>('mensagem', { texto: linha.replace(/^\/nova\s+/, ''), cwd: o.cwd, nova: true }));
       } else if (linha.startsWith('/')) {
         if (!(await comando(linha))) break;
       } else {

@@ -13,6 +13,8 @@ import {
   raizRepo, nomeBranchTarefa, dirWorktree, criarWorktreeTarefa, commitTudo, mensagensDesde, slugify,
 } from '../infra/git/repo.js';
 import { git } from '../infra/git/git.js';
+import { procurarDuplicata, type Duplicata } from './duplicatas.js';
+import { samePath } from '../infra/platform/paths.js';
 
 export type ResultadoMensagem =
   | { tipo: 'tarefa_criada'; tarefa: Tarefa }
@@ -20,7 +22,7 @@ export type ResultadoMensagem =
   | { tipo: 'status'; tarefas: Tarefa[] }
   | { tipo: 'cancelada'; tarefa: Tarefa }
   | { tipo: 'integrar'; taskIds?: number[] | undefined; mensagem: string; integracaoId?: number | undefined }
-  | { tipo: 'texto'; texto: string; pergunta: boolean };
+  | { tipo: 'texto'; texto: string; pergunta: boolean; duplicataDe?: number };
 
 export function registrarUso(ctx: Contexto, papel: Papel, u: Uso, taskId?: number, integracaoId?: number): number {
   const custo = custoDe(u, ctx.config.precos);
@@ -42,7 +44,12 @@ export function mudarStatus(ctx: Contexto, id: number, para: StatusTarefa, motiv
 }
 
 /** Interpreta a mensagem e executa a ação correspondente (sem rodar o agente). */
-export async function processarMensagem(ctx: Contexto, mensagem: string, cwd: string): Promise<ResultadoMensagem> {
+export interface OpcoesMensagem {
+  /** Cria tarefa nova mesmo que pareça duplicata de uma aberta. */
+  forcarNova?: boolean | undefined;
+}
+
+export async function processarMensagem(ctx: Contexto, mensagem: string, cwd: string, o: OpcoesMensagem = {}): Promise<ResultadoMensagem> {
   const abertas = ctx.repos.tarefas.abertas();
   const intencao = await rotear(mensagem, resumirAbertas(abertas), {
     provider: ctx.provider(),
@@ -50,7 +57,28 @@ export async function processarMensagem(ctx: Contexto, mensagem: string, cwd: st
     onUso: (u) => registrarUso(ctx, 'roteador', u),
   });
   ctx.log.info({ intencao: intencao.tipo }, 'mensagem roteada');
+  if (intencao.tipo === 'nova_tarefa' && !o.forcarNova) {
+    const dup = await duplicataNoRepo(ctx, intencao, mensagem, cwd, abertas);
+    if (dup) {
+      ctx.log.info({ taskId: dup.tarefa.id, similaridade: dup.similaridade }, 'possível duplicata');
+      return {
+        tipo: 'texto',
+        pergunta: true,
+        duplicataDe: dup.tarefa.id,
+        texto:
+          `Isso parece a tarefa #${dup.tarefa.id} "${dup.tarefa.titulo}" (${dup.tarefa.status}). ` +
+          `Se for um complemento, diga algo como "na #${dup.tarefa.id}, ...". Se for outra coisa, peça de novo com --nova (ou /nova no modo interativo).`,
+      };
+    }
+  }
   return aplicarIntencao(ctx, intencao, mensagem, cwd);
+}
+
+/** Procura duplicata só entre as tarefas abertas do mesmo repositório do pedido. */
+async function duplicataNoRepo(ctx: Contexto, i: Extract<Intencao, { tipo: 'nova_tarefa' }>, mensagem: string, cwd: string, abertas: Tarefa[]): Promise<Duplicata | null> {
+  const repo = await raizRepo(i.repo_dir ? path.resolve(cwd, i.repo_dir) : cwd).catch(() => null);
+  const doRepo = repo ? abertas.filter((t) => samePath(t.repo_dir, repo)) : abertas;
+  return procurarDuplicata({ titulo: i.titulo, brief: i.brief, mensagem }, doRepo, ctx.config.roteador.limiar_duplicata);
 }
 
 export async function aplicarIntencao(ctx: Contexto, i: Intencao, mensagem: string, cwd: string): Promise<ResultadoMensagem> {

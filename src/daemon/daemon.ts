@@ -104,8 +104,10 @@ export async function iniciarDaemon(ctx: Contexto, o: { aoParar?: () => void } =
 
     /** Mensagem em linguagem natural: passa pelo roteador. */
     mensagem: async (p) => {
-      const { texto, cwd, executor } = z.object({ texto: z.string().min(1), cwd: z.string(), executor: z.string().optional() }).parse(p);
-      const r = await processarMensagem(ctx, texto, cwd);
+      const { texto, cwd, executor, nova } = z
+        .object({ texto: z.string().min(1), cwd: z.string(), executor: z.string().optional(), nova: z.boolean().optional() })
+        .parse(p);
+      const r = await processarMensagem(ctx, texto, cwd, { forcarNova: nova });
       if (r.tipo === 'tarefa_criada' && executor) ctx.repos.tarefas.atualizar(r.tarefa.id, { executor });
       return aposMensagem(r, cwd);
     },

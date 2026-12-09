@@ -14,6 +14,8 @@ export const ConfigSchema = z.object({
     .object({
       provedor: ProvedorNome.default('claude-cli'),
       modelo: z.string().default('claude-haiku-5-5'),
+      /** Similaridade (0–1) a partir da qual um pedido novo é tratado como possível duplicata; 0 desliga. */
+      limiar_duplicata: z.number().min(0).max(1).default(0.6),
     })
     .prefault({}),
   executor: z
@@ -32,6 +34,10 @@ export const ConfigSchema = z.object({
       base_url: z.string().default('http://127.0.0.1:11434/v1'),
       modelo: z.string().default('qwen2.5-coder:14b'),
       api_key_env: z.string().default(''),
+      /** Como pedir JSON: json_schema (Ollama ≥0.5, vLLM, LM Studio), json_object ou nenhuma. Cai para json_object se recusado. */
+      saida_estruturada: z.enum(['json_schema', 'json_object', 'nenhuma']).default('json_schema'),
+      timeout_s: z.number().int().positive().default(600),
+      tentativas: z.number().int().min(0).max(5).default(2),
     })
     .prefault({}),
   git: z

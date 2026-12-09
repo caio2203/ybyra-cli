@@ -5,6 +5,8 @@ versao = 1
 # claude-cli | anthropic | openai-compat
 provedor = "claude-cli"
 modelo = "claude-haiku-5-5"
+# Pedido muito parecido com uma tarefa aberta vira pergunta (0 desliga; force com "yy --nova")
+limiar_duplicata = 0.6
 
 [executor]
 # claude-cli (padrão) | sdk | nativo
@@ -23,6 +25,10 @@ base_url = "http://127.0.0.1:11434/v1"
 modelo = "qwen2.5-coder:14b"
 # Nome da variável de ambiente com a chave (vazio = sem chave)
 api_key_env = ""
+# json_schema | json_object | nenhuma
+saida_estruturada = "json_schema"
+timeout_s = 600
+tentativas = 2
 
 [git]
 prefixo_branch = "rt"
