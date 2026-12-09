@@ -1,0 +1,13 @@
+{
+  "name": "ybyra",
+  "description": "Marketplace do ybyra: roteador local de tarefas com um agente por tarefa.",
+  "owner": { "name": "caio2203" },
+  "plugins": [
+    {
+      "name": "ybyra",
+      "source": "./",
+      "description": "Delega pedidos de implementação a agentes dedicados, cada um em sua branch e worktree, em paralelo.",
+      "category": "development"
+    }
+  ]
+}

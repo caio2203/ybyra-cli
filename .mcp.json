@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ybyra": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/plugin/ybyra.mjs", "mcp"]
+    }
+  }
+}
