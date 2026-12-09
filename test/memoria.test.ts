@@ -79,6 +79,9 @@ describe('memória compartilhada entre agentes e orquestrador', () => {
     const m = { repo_dir: repo, tipo: 'convencao' as const, task_id: null, integracao_id: null, arquivos: '[]', fixada: 0 };
     expect(lembrar(ctx, { ...m, conteudo: 'Use pnpm, nunca npm' })).toBeTruthy();
     expect(lembrar(ctx, { ...m, conteudo: 'use   pnpm, nunca npm' })).toBeNull();
+    // O mesmo fato chegando como outro tipo também é reconhecido.
+    expect(lembrar(ctx, { ...m, tipo: 'aprendizado', conteudo: 'Use pnpm e nunca npm' })).toBeNull();
+    expect(lembrar(ctx, { ...m, tipo: 'aprendizado', conteudo: 'Os testes de integração precisam do Postgres local' })).toBeTruthy();
 
     const off = ctxTeste({
       config: { memoria: { ativa: false } },

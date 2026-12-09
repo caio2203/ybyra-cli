@@ -34,9 +34,12 @@ export function lembrar(ctx: Contexto, m: Omit<RegistroMemoria, 'id' | 'criado_e
   const conteudo = curto(m.conteudo);
   if (!conteudo) return null;
   const novos = termos(conteudo);
+  // Fatos (decisão, convenção, aprendizado, nota) se comparam entre si: o mesmo fato chega por tipos diferentes.
+  // shortcut: comparação por palavras não pega paráfrase (medido: 0.50 para paráfrase × 0.46 para fatos distintos); o prompt pede para não repetir.
+  const tipos = m.tipo === 'tarefa' ? (['tarefa'] as const) : (['decisao', 'convencao', 'aprendizado', 'nota'] as const);
   const parecida = ctx.repos.memoria
-    .listar({ repoDir: m.repo_dir, tipos: [m.tipo] })
-    .find((x) => x.conteudo === conteudo || similaridade(novos, termos(x.conteudo)) >= 0.9);
+    .listar({ repoDir: m.repo_dir, tipos })
+    .find((x) => x.conteudo === conteudo || similaridade(novos, termos(x.conteudo)) >= 0.75);
   if (parecida) return null;
   return ctx.repos.memoria.adicionar({ ...m, conteudo });
 }

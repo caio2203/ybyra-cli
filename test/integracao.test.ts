@@ -102,7 +102,8 @@ describe('integração (fase 3)', () => {
         if (fs.readFileSync(arq, 'utf8').includes('<<<<<<<')) {
           fs.writeFileSync(arq, 'linha 1\nlinha 2 com health e banco\nlinha 3\n');
         }
-        return { resumo: 'mantidas as duas mudanças na linha 2' };
+        expect(e.prompt).toContain('**Objetivo pedido:** Tarefa 2');
+        return { resumo: 'mantidas as duas mudanças na linha 2', aprendizados: ['app.txt concentra as linhas de configuração'] };
       },
     );
     const i = await integrar();
@@ -113,6 +114,7 @@ describe('integração (fase 3)', () => {
     expect(i.resumo).toContain('app.txt');
     // O aprendizado da integração vai para a memória do repositório.
     expect(ctx.repos.memoria.listar({ tipos: ['aprendizado'] }).map((m) => m.conteudo)).toEqual([
+      'app.txt concentra as linhas de configuração',
       `Integração #${i.id}: #2 conflitou em app.txt com tarefas anteriores; resolução: mantidas as duas mudanças na linha 2`,
     ]);
     await aprovarIntegracao(ctx, i.id);
